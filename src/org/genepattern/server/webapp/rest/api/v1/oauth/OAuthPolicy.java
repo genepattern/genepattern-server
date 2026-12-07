@@ -12,19 +12,21 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import org.apache.commons.codec.binary.Base64;
 import org.apache.log4j.Logger;
 import org.genepattern.server.config.GpConfig;
 import org.genepattern.server.config.GpContext;
 import org.genepattern.server.config.ServerConfigurationFactory;
 
 /**
+ * (Java 7 compatible: build.xml compiles with source/target 1.7, so commons-codec rather than java.util.Base64.)
+ *
  * Rules for the OAuth2 authorization server in {@link AuthResource}: which redirect URIs are
  * allowed, PKCE (RFC 7636) verification, and token generation.
  *
@@ -116,7 +118,7 @@ public class OAuthPolicy {
     public static String s256(String verifier) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+            return Base64.encodeBase64URLSafeString(hash);
         }
         catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 not available", e);
@@ -134,7 +136,7 @@ public class OAuthPolicy {
     public static String newToken() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        return Base64.encodeBase64URLSafeString(bytes);
     }
 
     /**
