@@ -218,7 +218,7 @@ public class AuthResource {
     }
 
     private static Response redirect(String location) throws URISyntaxException {
-        return Response.status(HttpServletResponse.SC_FOUND).location(new URI(location))
+        return Response.status(HttpServletResponse.SC_MOVED_TEMPORARILY).location(new URI(location))
                 .header("Cache-Control", "no-store").build();
     }
 
