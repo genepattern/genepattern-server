@@ -44,6 +44,24 @@ public class SlurmJobRunner implements JobRunner {
     }
     
     
+    /**
+     * Return remote.exec.prefix. It is cached by startJob(); before the first job is started
+     * (e.g. right after a server restart) read it from the executor's configuration.properties.
+     *
+     * @return the prefix, or null if it isn't available yet
+     */
+    private String getRemotePrefix() {
+        if (remotePrefix == null && jobRunnerProperties != null) {
+            try {
+                remotePrefix = jobRunnerProperties.get("remote.exec.prefix").getValue();
+            }
+            catch (Throwable t) {
+                log.debug("remote.exec.prefix not set in configuration.properties: " + t);
+            }
+        }
+        return remotePrefix;
+    }
+
     public void setCommandProperties(CommandProperties properties) {
         
         jobRunnerProperties = properties;
@@ -143,8 +161,17 @@ public class SlurmJobRunner implements JobRunner {
     public boolean cancelJob(DrmJobRecord drmJobRecord) throws Exception {
         final String drmJobId = drmJobRecord.getExtJobId();
         CommonsExecCmdRunner commandRunner = new CommonsExecCmdRunner();
+
+        // run scancel through remote.exec.prefix (e.g. ssh to a submit node), like sbatch and squeue
+        ArrayList<String> commandArray = new ArrayList<String>();
+        String prefix = getRemotePrefix();
+        if (prefix != null && prefix.trim().length() > 0) {
+            commandArray.addAll(Arrays.asList(prefix.trim().split("\\s+")));
+        }
+        commandArray.add("scancel");
+        commandArray.add(drmJobId);
         try {
-            commandRunner.runCmd(Arrays.asList("scancel", drmJobId));
+            commandRunner.runCmd(commandArray);
         }
         catch (CmdException e) {
             log.error("Error canceling slurm job: " + e.getMessage());
@@ -401,7 +428,9 @@ public class SlurmJobRunner implements JobRunner {
         String scriptPath = buildSubmissionScript(drmJobSubmission, gpJobId, workDir, commandLine);
 
         // Substitute file path prefixes with the correct prefixes for the execution server
-        scriptPath = scriptPath.replaceAll(replacePath, replaceWithPath);
+        if ((replacePath != null) && (replaceWithPath != null)) {
+            scriptPath = scriptPath.replaceAll(replacePath, replaceWithPath);
+        }
 
         // add prefix to ssh to a submit node if needed
         // XXX need to cache this because we cannot get the config to retrieve it 
@@ -674,8 +703,10 @@ public class SlurmJobRunner implements JobRunner {
         CommonsExecCmdRunner commandRunner = new CommonsExecCmdRunner();
         List<String> output = null;
         
-        // this can get called before the job runner is initialized.  This prevents it from bailing on a running job
-        if (remotePrefix == null) return null;
+        // this can get called before the job runner is initialized.  This prevents it from bailing on a running job.
+        // After a server restart remotePrefix is only set by startJob(), so fall back to the
+        // executor's configuration.properties to keep checking jobs that are already running.
+        if (getRemotePrefix() == null) return null;
         
         
         String[] remotePrefixArray = remotePrefix.split("\\s+");
