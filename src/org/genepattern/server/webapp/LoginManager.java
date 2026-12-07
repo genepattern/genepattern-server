@@ -14,10 +14,6 @@ import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 
 import org.apache.log4j.Logger;
-import org.apache.oltu.oauth2.as.issuer.MD5Generator;
-import org.apache.oltu.oauth2.as.issuer.OAuthIssuer;
-import org.apache.oltu.oauth2.as.issuer.OAuthIssuerImpl;
-import org.apache.oltu.oauth2.common.exception.OAuthSystemException;
 import org.genepattern.server.UserAccountManager;
 import org.genepattern.server.auth.AuthenticationException;
 import org.genepattern.server.config.GpContext;
@@ -29,6 +25,8 @@ import org.genepattern.server.webapp.jsf.UIBeanHelper;
 import org.genepattern.server.webservice.server.dao.UsageStatsDAO;
 import org.genepattern.util.GPConstants;
 import org.json.JSONArray;
+
+import org.genepattern.server.webapp.rest.api.v1.oauth.OAuthPolicy;
 
 import static org.genepattern.server.webapp.rest.api.v1.oauth.AuthResource.TOKEN_EXPIRY_TIME;
 
@@ -140,18 +138,11 @@ public class LoginManager {
     
     
     public void attachAccessCookie(HttpServletResponse response, String username) {
-        try {
-            OAuthIssuer oauthIssuerImpl = new OAuthIssuerImpl(new MD5Generator());
-            String token = oauthIssuerImpl.accessToken();
-            OAuthManager.instance().createTokenSession(username, token, "GenePatternServer", OAuthManager.calcExpiry(TOKEN_EXPIRY_TIME));
-            Cookie cookie = new Cookie("GenePatternAccess", token);
-            cookie.setPath("/");
-            response.addCookie(cookie);
-        }
-        catch (OAuthSystemException e) {
-            // Something went wrong, don't attach the cookie
-            log.error("Something went wrong generating access cookie token: " + e);
-        }
+        String token = OAuthPolicy.newToken();
+        OAuthManager.instance().createTokenSession(username, token, "GenePatternServer", OAuthManager.calcExpiry(TOKEN_EXPIRY_TIME));
+        Cookie cookie = new Cookie("GenePatternAccess", token);
+        cookie.setPath("/");
+        response.addCookie(cookie);
     }
     
     

@@ -40,9 +40,11 @@ import org.json.JSONObject;
 
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpServletResponseWrapper;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.Cookie;
+import javax.ws.rs.core.MultivaluedMap;
 import javax.ws.rs.core.NewCookie;
 import javax.ws.rs.core.Response;
 import java.io.IOException;
@@ -102,291 +104,254 @@ public class AuthResource {
     }
 
     /**
-     * This endpoint is for an OAuth Client (ex: GenePattern Notebook) to request
-     * authorization from GenePattern to access a user's data on behalf of the user
-     *
-     * The following GET parameters should be included with a request to this endpoint:
-     *
-     *          response_type:
-     *              Expects "code" or "token", anything else is an error
-     *                  code: Returns an authorization code that is returned to the
-     *                      server for a token once a user gives their permission to access
-     *                      their account (Ex: WordPress wants to access your Facebook account).
-     *                      This must be done from secure code because in a later step it will
-     *                      require a client secret, which must be kept confidential!
-     *                      Do not use this option from JavaScript! By its very nature
-     *                      JavaScript code is never secret!
-     *                  token: Less secure than code, but useful when execution cannot be kept
-     *                      secret. Returns an authorization token rather than an access code.
-     *
-     *          client_id:
-     *              This is the ID of the client accessing the information from GenePattern
-     *              (ex: GenePattern_Notebook).
-     *
-     *          redirect_uri:
-     *              The response will redirect back to this URI after a code or token is
-     *              generated. The code or token will be attended to the URL as a GET parameter
-     *              or fragment (ex: ?code=AUTH_CODE_HERE or #token=TOKEN_HERE)
-     *
-     *          scope:
-     *              This is the scope of the access being requested. In the context of the
-     *              GenePattern REST API this is a username, since the client is requesting
-     *              access to that user's account.
-     *
-     * @param request - HttpServletRequest
-     * @return - Response
-     * @throws URISyntaxException
-     * @throws OAuthSystemException
+     * Settings for the authorization server; tests replace this.
      */
-    @GET
-    @Path("/auth")
-    public Response authorize(@Context HttpServletRequest request) throws URISyntaxException, OAuthSystemException {
+    static OAuthPolicy.Settings settingsForTest = null;
 
-        // Declare required variables
-        OAuthAuthzRequest oauthRequest = null;
-        OAuthIssuerImpl oauthIssuerImpl = new OAuthIssuerImpl(new MD5Generator());
-        String authorizationCode = null;
-        String accessToken = null;
-
-        try {
-            // Parse the request to make sure it meets spec
-            oauthRequest = new OAuthAuthzRequest(request);
-
-            // Get the response_type (code or token) and client_id
-            String responseType = oauthRequest.getParam(OAuth.OAUTH_RESPONSE_TYPE);
-            String clientID = oauthRequest.getClientId();
-
-            // Create the OAuth response builder
-            OAuthASResponse.OAuthAuthorizationResponseBuilder builder = OAuthASResponse.authorizationResponse(request, HttpServletResponse.SC_MOVED_TEMPORARILY);
-
-            // Get the scopes and user
-            Set<String> scopes = oauthRequest.getScopes();
-            OAuthManager.validateScopes(scopes);
-            String user = OAuthManager.userFromScope(scopes);
-
-            log.info("OAuth2 auth attempted | " +
-                "TYPE: " + responseType + " | " +
-                "CLIENT: " + clientID
-            );
-
-            // Handle CODE requests
-            if (responseType.equals(ResponseType.CODE.toString())) {
-                // Attach the authorization code to the response
-                authorizationCode = oauthIssuerImpl.authorizationCode();
-                builder.setCode(authorizationCode);
-            }
-
-            // Handle TOKEN requests
-            if (responseType.equals(ResponseType.TOKEN.toString())) {
-                // Attach the access token to the response
-                accessToken = oauthIssuerImpl.accessToken();
-                builder.setAccessToken(accessToken);
-                // Alert the user when the token expires
-                builder.setExpiresIn(TOKEN_EXPIRY_TIME);
-            }
-
-            // Get the redirect URI and attach the code or token
-            String redirectURI = oauthRequest.getParam(OAuth.OAUTH_REDIRECT_URI);
-            final OAuthResponse response = builder.location(redirectURI).buildQueryMessage();
-            URI url = new URI(response.getLocationUri());
-
-            // Register the AUTHORIZATION CODE with the server, if applicable
-            if (responseType.equals(ResponseType.CODE.toString())) {
-                OAuthManager.instance().createCodeSession(user, authorizationCode, clientID, OAuthManager.calcExpiry(CODE_EXPIRY_TIME));
-            }
-
-            // Register the ACCESS TOKEN with the server, if applicable
-            if (responseType.equals(ResponseType.TOKEN.toString())) {
-                OAuthManager.instance().createTokenSession(user, accessToken, clientID, OAuthManager.calcExpiry(TOKEN_EXPIRY_TIME));
-            }
-
-            // Return the response to the client
-            return Response.status(response.getResponseStatus()).location(url).build();
-
-        }
-        catch (OAuthProblemException e) {
-            // Create the response builder
-            final Response.ResponseBuilder responseBuilder = Response.status(HttpServletResponse.SC_MOVED_TEMPORARILY);
-
-            // Get the redirect URI
-            String redirectUri = e.getRedirectUri();
-
-            // If there is no redirect URI simply return an error and message
-            if (OAuthUtils.isEmpty(redirectUri)) {
-                throw new WebApplicationException(responseBuilder.entity("OAuth callback url needs to be provided by client!").build());
-            }
-
-            // Build and return the response
-            final OAuthResponse response = OAuthASResponse.errorResponse(HttpServletResponse.SC_MOVED_TEMPORARILY).error(e).location(redirectUri).buildQueryMessage();
-            final URI location = new URI(response.getLocationUri());
-            return responseBuilder.location(location).build();
-        }
+    private static OAuthPolicy.Settings settings() {
+        return settingsForTest != null ? settingsForTest : OAuthPolicy.Settings.fromConfig();
     }
 
     /**
-     * Generates and returns to the user an access token that can be included with
-     * requests to verify authentication.
+     * Authorization endpoint (RFC 6749 section 4.1, with PKCE, RFC 7636). An OAuth client (ex:
+     * GenePattern Notebook, an MCP client) sends the user's browser here to get access to the
+     * user's account.
      *
-     * The following should be included as GET parameters or in the POST body:
+     * The user must be logged in to GenePattern: if not, they are sent to the login page and
+     * come back here afterwards. The code or token is always issued for the logged-in user.
+     * (Before this change the user was taken from the "scope" parameter without a login, so
+     * anyone could get a token for any account.) "scope" is accepted and ignored.
+     *
+     * GET parameters:
+     *      response_type:  "code" (authorization code flow). "token" (implicit flow) only if
+     *                      oauth.implicit.grant.enabled=true.
+     *      client_id:      the client's ID (ex: GenePattern_Notebook)
+     *      redirect_uri:   where to send the browser afterwards, with ?code=...&state=... added.
+     *                      Must be allowed by oauth.redirect.uris or be a loopback address
+     *                      (see {@link OAuthPolicy}).
+     *      state:          optional, returned unchanged
+     *      code_challenge, code_challenge_method:
+     *                      PKCE: code_challenge = base64url(SHA-256(code_verifier)), method "S256".
+     *                      Required unless oauth.pkce.required=false.
+     *
+     * A missing client_id or a missing or disallowed redirect_uri gets a 400 error page and no
+     * redirect. Other errors are sent to redirect_uri as ?error=...&error_description=...
+     */
+    @GET
+    @Path("/auth")
+    public Response authorizationRequest(@Context HttpServletRequest request, @Context HttpServletResponse servletResponse) throws URISyntaxException, IOException {
+        OAuthPolicy.Settings settings = settings();
+        String responseType = request.getParameter(OAuth.OAUTH_RESPONSE_TYPE);
+        String clientID = request.getParameter(OAuth.OAUTH_CLIENT_ID);
+        String redirectURI = request.getParameter(OAuth.OAUTH_REDIRECT_URI);
+        String state = request.getParameter(OAuth.OAUTH_STATE);
+
+        // Check client_id and redirect_uri before anything else: never redirect to an unchecked URI
+        if (Strings.isNullOrEmpty(clientID)) {
+            return plainError(400, "client_id is required");
+        }
+        if (!OAuthPolicy.isAllowedRedirectUri(redirectURI, settings)) {
+            log.warn("OAuth2 auth refused, redirect_uri not allowed | CLIENT: " + clientID + " | REDIRECT: " + redirectURI);
+            return plainError(400, "redirect_uri is missing or not allowed by this GenePattern server");
+        }
+
+        // The user must be logged in; if not, log in and come back here
+        String user = LoginManager.instance().getUserIdFromSession(request);
+        if (user == null) {
+            return requestLogin(request, servletResponse);
+        }
+
+        if (ResponseType.CODE.toString().equals(responseType)) {
+            String challenge = request.getParameter("code_challenge");
+            String method = request.getParameter("code_challenge_method");
+            if (challenge == null) {
+                if (settings.pkceRequired) {
+                    return errorRedirect(redirectURI, OAuthError.CodeResponse.INVALID_REQUEST, "code_challenge (PKCE, S256) is required", state, false);
+                }
+            }
+            else if (!"S256".equals(method) || !OAuthPolicy.isValidS256Challenge(challenge)) {
+                return errorRedirect(redirectURI, OAuthError.CodeResponse.INVALID_REQUEST, "code_challenge_method must be S256, with a valid code_challenge", state, false);
+            }
+
+            String code = OAuthPolicy.newToken();
+            OAuthManager.instance().createCodeSession(user, code, clientID, redirectURI, challenge, OAuthManager.calcExpiry(CODE_EXPIRY_TIME));
+            log.info("OAuth2 authorization code issued | USERNAME: " + user + " | CLIENT: " + clientID);
+            return redirect(OAuthPolicy.addParams(redirectURI, OAuthPolicy.params("code", code, "state", state), false));
+        }
+
+        if (ResponseType.TOKEN.toString().equals(responseType)) {
+            if (!settings.implicitEnabled) {
+                return errorRedirect(redirectURI, OAuthError.CodeResponse.UNSUPPORTED_RESPONSE_TYPE, "the implicit flow is disabled; use response_type=code with PKCE", state, true);
+            }
+            String token = OAuthPolicy.newToken();
+            OAuthManager.instance().createTokenSession(user, token, clientID, OAuthManager.calcExpiry(TOKEN_EXPIRY_TIME));
+            log.info("OAuth2 implicit token issued | USERNAME: " + user + " | CLIENT: " + clientID);
+            return redirect(OAuthPolicy.addParams(redirectURI, OAuthPolicy.params(
+                    "access_token", token, "token_type", "Bearer", "expires_in", String.valueOf(TOKEN_EXPIRY_TIME), "state", state), true));
+        }
+
+        return errorRedirect(redirectURI, OAuthError.CodeResponse.UNSUPPORTED_RESPONSE_TYPE, "response_type must be code", state, false);
+    }
+
+    /**
+     * Send the browser to the login page (as configured by the authentication plugin), and back
+     * to this request after login. Protected so tests can replace it.
+     */
+    protected Response requestLogin(HttpServletRequest request, HttpServletResponse servletResponse) throws IOException, URISyntaxException {
+        String targetURL = request.getRequestURI();
+        if (request.getQueryString() != null) targetURL += "?" + request.getQueryString();
+        request.getSession().setAttribute("origin", targetURL);
+
+        // the plugin redirects with sendRedirect; capture the location instead of committing the response
+        final String[] location = new String[1];
+        HttpServletResponseWrapper capture = new HttpServletResponseWrapper(servletResponse) {
+            @Override
+            public void sendRedirect(String loc) {
+                location[0] = loc;
+            }
+        };
+        UserAccountManager.instance().getAuthentication().requestAuthentication(request, capture);
+        if (location[0] == null) {
+            return plainError(401, "Log in to GenePattern first");
+        }
+        return redirect(location[0]);
+    }
+
+    private static Response redirect(String location) throws URISyntaxException {
+        return Response.status(HttpServletResponse.SC_FOUND).location(new URI(location))
+                .header("Cache-Control", "no-store").build();
+    }
+
+    private static Response errorRedirect(String redirectURI, String error, String description, String state, boolean inFragment) throws URISyntaxException {
+        log.info("OAuth2 auth error | " + error + ": " + description);
+        return redirect(OAuthPolicy.addParams(redirectURI, OAuthPolicy.params(
+                "error", error, "error_description", description, "state", state), inFragment));
+    }
+
+    private static Response plainError(int status, String message) {
+        return Response.status(status).type("text/plain").entity(message).build();
+    }
+
+    /**
+     * Token endpoint (RFC 6749 sections 4.1.3 and 4.3). Parameters in the POST body
+     * (application/x-www-form-urlencoded); query parameters are also accepted for older clients.
+     * (Before this change only query parameters worked, so passwords ended up in URLs.)
      *
      *      grant_type:
-     *          This indicates what security method is being used to grant the access
-     *          token. This should only be one of the following values:
-     *              authorization_code:
-     *                  In this case an authorization code that was returned by the
-     *                  /rest/v1/oauth/ endpoint is being provided to verify identity
-     *              password:
-     *                  In this case a username and password will be provided to
-     *                  verify identity
-     *              refresh_token:
-     *                  This will grant a token that can be used to obtain a new
-     *                  access token. This is currently NOT IMPLEMENTED.
+     *          authorization_code: exchange a code from /auth. Also requires client_id and
+     *              redirect_uri (the same values as in the /auth request) and code_verifier
+     *              (PKCE) if the /auth request had a code_challenge. The token is issued for the
+     *              user who authorized the code. A code can be used once, within 5 minutes.
+     *          password: username and password of a GenePattern account.
+     *          refresh_token: not implemented.
+     *      code, code_verifier, client_id, redirect_uri:  for authorization_code
+     *      username, password:                            for password
      *
-     *      code (optional):
-     *          In the authorization_code grant_type was chosen, the authorization
-     *          code must be presented here and must match what was provided to the
-     *          client.
-     *
-     *      username (optional):
-     *          If the password grant_type was selected the username of the user
-     *          logging in should be included here.
-     *
-     *      password (optional):
-     *          If the password grant_type was selected the password of the user
-     *          logging in should be included here.
-     *
-     *      redirect_uri:
-     *          The response will redirect back to this URI after a token is generated.
-     *          The token will be attended to the URL as a GET parameter or fragment
-     *          (ex: ?code=AUTH_CODE_HERE or #token=TOKEN_HERE).
-     *
-     *      client_id:
-     *          This is the ID of the client accessing the information from GenePattern
-     *          (ex: GenePattern_Notebook).
-     *
-     *      client_secret:
-     *          This is a secret code provided to the client (ex: GenePattern Notebook)
-     *          that no one else knows that can be used to verify the identity of the
-     *          client. This should only be provided if the calls can be made secretly,
-     *          and should never be made through JavaScript or not through HTTPS.
-     *
-     * @param request - HttpServletRequest
-     * @return - Response
-     * @throws OAuthSystemException
+     * Returns {"access_token": ..., "token_type": "Bearer", "expires_in": 86400}.
      */
     @POST
     @Path("/token")
     @Consumes("application/x-www-form-urlencoded")
     @Produces("application/json")
-    public Response requestToken(@Context HttpServletRequest request) throws OAuthSystemException {
-        // Declare required variables
-        String grantType = null;
-        String authCode = null;
-        String username = null;
-        String password = null;
-        String redirectURI = null;
-        String clientID = null;
-        String clientSecret = null;
+    public Response requestToken(@Context HttpServletRequest request, MultivaluedMap<String, String> form) throws OAuthSystemException {
+        Params p = new Params(request, form);
+        String grantType = p.get(OAuth.OAUTH_GRANT_TYPE);
+        String clientID = p.get(OAuth.OAUTH_CLIENT_ID);
+        String username;
 
-        try {
-            // Get all possible parameters
-            grantType = request.getParameter(OAuth.OAUTH_GRANT_TYPE);
-            authCode = request.getParameter(OAuth.OAUTH_CODE);
-            username = request.getParameter(OAuth.OAUTH_USERNAME);
-            password = request.getParameter(OAuth.OAUTH_PASSWORD);
-            clientID = request.getParameter(OAuth.OAUTH_CLIENT_ID);
-            redirectURI = request.getParameter(OAuth.OAUTH_REDIRECT_URI);       // Use not implemented
-            clientSecret = request.getParameter(OAuth.OAUTH_CLIENT_SECRET);     // Use not implemented
-
-            // The OLTU way of doing things (overly restrictive IMHO)
-//            // Get the request
-//            OAuthTokenRequest oauthRequest = new OAuthTokenRequest(request);
-//            // Get all possible parameters
-//            grantType = oauthRequest.getGrantType();
-//            authCode = oauthRequest.getCode();
-//            username = oauthRequest.getUsername();
-//            password = oauthRequest.getPassword();
-//            redirectURI = oauthRequest.getRedirectURI();
-//            clientID = oauthRequest.getClientId();
-//            clientSecret = oauthRequest.getClientSecret();
-
-            // If the authorization_code grant_type was selected
-            if (GrantType.AUTHORIZATION_CODE.toString().equals(grantType)) {
-                // Verify the authorization code is valid
-                if (authCode == null || !OAuthManager.instance().isCodeValid(authCode)) {
-                    OAuthResponse response = OAuthASResponse.errorResponse(HttpServletResponse.SC_BAD_REQUEST).setError(OAuthError.TokenResponse.INVALID_GRANT)
-                            .setErrorDescription("invalid authorization code").buildJSONMessage();
-                    return Response.status(response.getResponseStatus()).entity(response.getBody()).build();
-                }
-
-                // Verify the client_id matches the one in the session
-                if (!OAuthManager.instance().getClientIDFromCode(authCode).equals(clientID)) {
-                    OAuthResponse response = OAuthASResponse.errorResponse(HttpServletResponse.SC_BAD_REQUEST).setError(OAuthError.TokenResponse.INVALID_CLIENT)
-                            .setErrorDescription("client_id not found").buildJSONMessage();
-                    return Response.status(response.getResponseStatus()).entity(response.getBody()).build();
-                }
-
-                // Invalidate the authorization code
-                OAuthManager.instance().invalidateCode(authCode);
-
-                // At this point everything is assumed valid, the token is attached below
+        if (GrantType.AUTHORIZATION_CODE.toString().equals(grantType)) {
+            OAuthManager.OAuthSession code = OAuthManager.instance().consumeCode(p.get(OAuth.OAUTH_CODE));
+            if (code == null) {
+                return tokenError(OAuthError.TokenResponse.INVALID_GRANT, "invalid or expired authorization code");
             }
-
-            // If the password grant_type was selected
-            else if (GrantType.PASSWORD.toString().equals(grantType)) {
-                // Check username and password
-                try {
-                    UserAccountManager.instance().authenticateUser(username, password.getBytes());
-                } catch (AuthenticationException e) {
-                    OAuthResponse response = OAuthASResponse.errorResponse(HttpServletResponse.SC_BAD_REQUEST).setError(OAuthError.TokenResponse.INVALID_GRANT)
-                            .setErrorDescription("invalid username or password").buildJSONMessage();
-                    return Response.status(response.getResponseStatus()).entity(response.getBody()).build();
-                }
-
-                // At this point everything is assumed valid, the token is attached below
+            if (!code.getClientID().equals(clientID)) {
+                return tokenError(OAuthError.TokenResponse.INVALID_GRANT, "client_id does not match the authorization request");
             }
-
-            // If the refresh_token grant_type was selected
-            else if (GrantType.REFRESH_TOKEN.toString().equals(grantType)) {
-                // This call is NOT IMPLEMENTED yet
-                throw OAuthProblemException.error("refresh_token grant_type is not implemented");
+            if (code.getRedirectUri() != null && !code.getRedirectUri().equals(p.get(OAuth.OAUTH_REDIRECT_URI))) {
+                return tokenError(OAuthError.TokenResponse.INVALID_GRANT, "redirect_uri does not match the authorization request");
             }
-
-            // The grant_type is unknown, throw an error
-            else {
-                throw OAuthProblemException.error("unknown grant_type");
+            if (code.getCodeChallenge() != null && !OAuthPolicy.verifyPkce(p.get("code_verifier"), code.getCodeChallenge())) {
+                return tokenError(OAuthError.TokenResponse.INVALID_GRANT, "code_verifier does not match the code_challenge");
             }
-
-            // Log the successful authentication
-            log.info("Successful OAuth2 login | " +
-                    "GRANT: " + grantType + " | " +
-                    "USERNAME: " + username + " | " +
-                    "CLIENT: " + clientID
-            );
-
-            return tokenResponse(username, clientID);
+            // the user who authorized the code; never a username sent with this request
+            username = code.getUsername();
         }
-        catch (OAuthProblemException e) {
-            // Build and return the error message
-            OAuthResponse res = OAuthASResponse.errorResponse(HttpServletResponse.SC_BAD_REQUEST).error(e).buildJSONMessage();
-            return Response.status(res.getResponseStatus()).entity(res.getBody()).build();
+        else if (GrantType.PASSWORD.toString().equals(grantType)) {
+            username = p.get(OAuth.OAUTH_USERNAME);
+            String password = p.get(OAuth.OAUTH_PASSWORD);
+            if (username == null || password == null) {
+                return tokenError(OAuthError.TokenResponse.INVALID_REQUEST, "username and password are required");
+            }
+            try {
+                UserAccountManager.instance().authenticateUser(username, password.getBytes());
+            }
+            catch (AuthenticationException e) {
+                return tokenError(OAuthError.TokenResponse.INVALID_GRANT, "invalid username or password");
+            }
+        }
+        else if (GrantType.REFRESH_TOKEN.toString().equals(grantType)) {
+            return tokenError(OAuthError.TokenResponse.UNSUPPORTED_GRANT_TYPE, "refresh_token grant_type is not implemented");
+        }
+        else {
+            return tokenError(OAuthError.TokenResponse.UNSUPPORTED_GRANT_TYPE, "unknown grant_type");
+        }
+
+        log.info("Successful OAuth2 login | " +
+                "GRANT: " + grantType + " | " +
+                "USERNAME: " + username + " | " +
+                "CLIENT: " + clientID
+        );
+        return tokenResponse(username, clientID);
+    }
+
+    /**
+     * Token request parameters: from the form body (RFC 6749), else from the query string (older
+     * clients such as genepattern-mcp's get-token.py). The servlet request's getParameter() does
+     * not see the form body here, because Jersey reads it.
+     */
+    static class Params {
+        private final HttpServletRequest request;
+        private final MultivaluedMap<String, String> form;
+
+        Params(HttpServletRequest request, MultivaluedMap<String, String> form) {
+            this.request = request;
+            this.form = form;
+        }
+
+        String get(String name) {
+            String value = form == null ? null : form.getFirst(name);
+            return value != null ? value : request.getParameter(name);
         }
     }
 
-    private Response tokenResponse(String username, String clientID) throws OAuthSystemException {
-        // Generate the access token
-        OAuthIssuer oauthIssuerImpl = new OAuthIssuerImpl(new MD5Generator());
-        String token = oauthIssuerImpl.accessToken();
+    private static Response tokenError(String error, String description) {
+        JSONObject json = new JSONObject();
+        try {
+            json.put("error", error);
+            json.put("error_description", description);
+        }
+        catch (JSONException e) {
+            log.error(e);
+        }
+        return Response.status(HttpServletResponse.SC_BAD_REQUEST).type("application/json")
+                .header("Cache-Control", "no-store").entity(json.toString()).build();
+    }
 
-        // Register the access token with GenePattern
+    private Response tokenResponse(String username, String clientID) {
+        String token = OAuthPolicy.newToken();
         OAuthManager.instance().createTokenSession(username, token, clientID, OAuthManager.calcExpiry(TOKEN_EXPIRY_TIME));
 
-        // Build and return the token response
-        OAuthResponse response = OAuthASResponse.tokenResponse(HttpServletResponse.SC_OK).setAccessToken(token)
-                .setExpiresIn(String.valueOf(TOKEN_EXPIRY_TIME)).buildJSONMessage();
-        NewCookie accessCookie = generateAccessCookie(token);
-        Response actualResponse = Response.status(response.getResponseStatus()).entity(response.getBody()).cookie(accessCookie).build();
-        return actualResponse;
+        JSONObject json = new JSONObject();
+        try {
+            json.put("access_token", token);
+            json.put("token_type", "Bearer");
+            json.put("expires_in", TOKEN_EXPIRY_TIME);
+        }
+        catch (JSONException e) {
+            log.error(e);
+        }
+        return Response.ok().type("application/json").header("Cache-Control", "no-store")
+                .entity(json.toString()).cookie(generateAccessCookie(token)).build();
     }
 
     private NewCookie generateAccessCookie(String token) {

@@ -4,9 +4,6 @@
 package org.genepattern.server.webapp;
 
 import org.apache.log4j.Logger;
-import org.apache.oltu.oauth2.common.exception.OAuthProblemException;
-import org.genepattern.server.user.User;
-import org.genepattern.server.user.UserDAO;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -64,52 +61,6 @@ public class OAuthManager {
         Date now = new Date();
         // Make sure to convert seconds to milliseconds
         return now.getTime() + (timeTillExpiry * 1000);
-    }
-
-    /**
-     * Given the set of requested scopes during OAuth authentication,
-     * return the username of the scope requested
-     *
-     * @param scopes
-     * @return
-     */
-    public static String userFromScope(Set<String> scopes) {
-        // Only 1 user should ever be requested at a time with our REST API
-        // All scopes should be users with our REST API.
-        // So just return the first scope
-        Iterator<String> it = scopes.iterator();
-        return it.next();
-    }
-
-    /**
-     * Returns true if all requested scopes are valid, throws OAuthProblemException otherwise.
-     * Scopes are valid if only one is requested and it matches a valid user
-     *
-     * @param scopes
-     * @throws OAuthProblemException
-     * @return
-     */
-    public static boolean validateScopes(Set<String> scopes) throws OAuthProblemException {
-        // Make sure scopes is of the correct length
-        if (scopes.size() != 1) {
-            throw OAuthProblemException.error("Invalid number of scopes requested: request 1");
-        }
-
-        // Get the scope
-        Iterator<String> it = scopes.iterator();
-        String scope = it.next();
-
-        // Ensure that the scope is a valid user
-        UserDAO dao = new UserDAO();
-        User user = dao.findByIdIgnoreCase(scope);
-
-        // Return if valid
-        if (user == null) {
-            throw OAuthProblemException.error("Invalid user scope requested");
-        }
-        else {
-            return true;
-        }
     }
 
     /**
@@ -237,14 +188,30 @@ public class OAuthManager {
     }
 
     /**
-     * Create a authorization code session and add it to the code map
-     * @param user
+     * Create an authorization code session and add it to the code map
+     * @param user          the logged-in user who authorized the code
      * @param code
+     * @param clientID
+     * @param redirectUri   the redirect_uri of the authorization request; the token request must repeat it
+     * @param codeChallenge the PKCE S256 code_challenge, or null
      * @param expiry
      */
-    public void createCodeSession(String user, String code, String clientID, long expiry) {
+    public void createCodeSession(String user, String code, String clientID, String redirectUri, String codeChallenge, long expiry) {
         OAuthSession session = new OAuthSession(user, clientID, expiry);
+        session.redirectUri = redirectUri;
+        session.codeChallenge = codeChallenge;
         codeSessionMap.put(code, session);
+    }
+
+    /**
+     * Remove an authorization code and return its session, or null if the code is unknown or
+     * expired. Removal is atomic, so a code can be exchanged only once.
+     */
+    public OAuthSession consumeCode(String code) {
+        if (code == null) return null;
+        OAuthSession session = codeSessionMap.remove(code);
+        if (session == null || session.getExpires() <= new Date().getTime()) return null;
+        return session;
     }
 
     /**
@@ -254,6 +221,8 @@ public class OAuthManager {
         private String username;
         private String clientID;
         private long expires;
+        private String redirectUri;     // authorization codes only
+        private String codeChallenge;   // authorization codes only (PKCE, S256)
 
         public OAuthSession(String username, String clientID, long expires) {
             this.username = username;
@@ -279,6 +248,14 @@ public class OAuthManager {
 
         public long getExpires() {
             return expires;
+        }
+
+        public String getRedirectUri() {
+            return redirectUri;
+        }
+
+        public String getCodeChallenge() {
+            return codeChallenge;
         }
 
         public void setExpires(long expires) {
