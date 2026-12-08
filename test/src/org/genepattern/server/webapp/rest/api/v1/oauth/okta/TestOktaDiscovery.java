@@ -39,6 +39,59 @@ public class TestOktaDiscovery {
         http.responses.put(ISSUER + "/.well-known/openid-configuration", new OktaHttp.Response(503, ""));
         assertEquals(md.tokenEndpoint, d.metadata().tokenEndpoint);
         assertEquals(2, http.count(ISSUER + "/.well-known/openid-configuration"));
+
+        // while it keeps failing: no new attempt for 5 minutes
+        clock.now += OktaDiscovery.RETRY_MILLIS - 1;
+        d.metadata();
+        assertEquals(2, http.count(ISSUER + "/.well-known/openid-configuration"));
+        clock.now += 1;
+        d.metadata();
+        assertEquals(3, http.count(ISSUER + "/.well-known/openid-configuration"));
+    }
+
+    @Test
+    public void removedKeyStopsBeingTrustedAfterAnHour() throws Exception {
+        FakeHttp http = fakeOkta();
+        TestClock clock = new TestClock();
+        String jwksUrl = ISSUER + "/oauth2/v1/keys";
+        OktaDiscovery d = new OktaDiscovery(ISSUER, http, clock);
+        assertNotNull(d.key(KID));
+
+        // Okta rotates: KID removed, key-2 added
+        http.responses.put(jwksUrl, new OktaHttp.Response(200, jwks("key-2", (RSAPublicKey) otherKeyPair().getPublic())));
+        clock.now += OktaDiscovery.JWKS_MAX_AGE_MILLIS - 1;
+        assertNotNull("still cached", d.key(KID));
+        assertEquals(1, http.count(jwksUrl));
+        clock.now += 1;
+        try {
+            d.key(KID);
+            fail("a removed key must not be trusted");
+        }
+        catch (OktaException e) {
+            assertTrue(e.getMessage().contains("no signing key"));
+        }
+        assertEquals(2, http.count(jwksUrl));
+        assertNotNull(d.key("key-2"));
+    }
+
+    @Test
+    public void failedJwksRefreshKeepsKeysAndBacksOff() throws Exception {
+        FakeHttp http = fakeOkta();
+        TestClock clock = new TestClock();
+        String jwksUrl = ISSUER + "/oauth2/v1/keys";
+        OktaDiscovery d = new OktaDiscovery(ISSUER, http, clock);
+        assertNotNull(d.key(KID));
+
+        http.responses.put(jwksUrl, new OktaHttp.Response(503, ""));
+        clock.now += OktaDiscovery.JWKS_MAX_AGE_MILLIS;
+        assertNotNull("cached key kept when the refresh fails", d.key(KID));
+        assertEquals(2, http.count(jwksUrl));
+        clock.now += OktaDiscovery.RETRY_MILLIS - 1;
+        assertNotNull(d.key(KID));
+        assertEquals("no retry within 5 minutes", 2, http.count(jwksUrl));
+        clock.now += 1;
+        d.key(KID);
+        assertEquals(3, http.count(jwksUrl));
     }
 
     @Test

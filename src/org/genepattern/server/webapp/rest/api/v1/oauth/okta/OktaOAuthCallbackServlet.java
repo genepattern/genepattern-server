@@ -9,6 +9,7 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
 
 import org.apache.log4j.Logger;
 import org.genepattern.server.database.HibernateUtil;
@@ -41,11 +42,28 @@ public class OktaOAuthCallbackServlet extends HttpServlet {
             return;
         }
 
-        // log in to GenePattern now, so pages outside AuthenticationFilter (such as
-        // /rest/v1/oauth2/auth) see the user, then commit before the browser comes back
-        LoginManager.instance().addUserIdToSession(request, result.userId);
+        // The account link is already committed (OktaAccountLinker.link). Log in to GenePattern
+        // now, so pages outside AuthenticationFilter (such as /rest/v1/oauth2/auth) see the user,
+        // and commit the login record before handing out the access token. If that fails, sign
+        // the session out again rather than leave it half signed in.
+        try {
+            LoginManager.instance().addUserIdToSession(request, result.userId);
+            if (HibernateUtil.isInTransaction()) HibernateUtil.commitTransaction();
+        }
+        catch (RuntimeException e) {
+            log.error("Okta sign-in for " + result.userId + " failed after the account link: " + e);
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                try {
+                    session.invalidate();
+                }
+                catch (IllegalStateException ignored) {
+                    // already invalid
+                }
+            }
+            throw e;
+        }
         LoginManager.instance().attachAccessCookie(response, result.userId);
-        if (HibernateUtil.isInTransaction()) HibernateUtil.commitTransaction();
 
         OktaPages.noStore(response);
         response.sendRedirect(result.returnAddress);

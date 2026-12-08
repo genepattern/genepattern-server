@@ -240,6 +240,11 @@ public class OktaTestSupport {
         public final Map<String, Map<String, String>> users = new HashMap<String, Map<String, String>>();
         public final Map<String, String> emails = new HashMap<String, String>();
         public final Map<String, String> passwords = new HashMap<String, String>();
+        public int commits = 0;
+
+        public void commit() {
+            commits++;
+        }
 
         public void add(String userId) {
             users.put(userId, new HashMap<String, String>());

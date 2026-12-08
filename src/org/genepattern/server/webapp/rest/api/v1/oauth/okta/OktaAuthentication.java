@@ -14,6 +14,8 @@ import org.apache.log4j.Logger;
 import org.genepattern.server.UserAccountManager;
 import org.genepattern.server.auth.AuthenticationException;
 import org.genepattern.server.auth.DefaultGenePatternAuthentication;
+import org.genepattern.server.config.GpContext;
+import org.genepattern.server.config.ServerConfigurationFactory;
 import org.genepattern.server.webapp.OAuthManager;
 import org.genepattern.server.webapp.jsf.AuthorizationHelper;
 import org.genepattern.server.webapp.rest.api.v1.oauth.OAuthPolicy;
@@ -28,7 +30,9 @@ import org.genepattern.server.webapp.rest.api.v1.oauth.OAuthPolicy;
  * logged in.
  *
  * Password sign-in (login form, REST basic auth, the OAuth2 password grant) follows
- * okta.local.login: all, admins (GenePattern admin accounts only; the default) or none.
+ * okta.local.login: all, admins (GenePattern admin accounts only; the default) or none. It also
+ * needs require.password=true: without it GenePattern accepts a user name with no password, so
+ * with Okta on, password sign-in is refused altogether.
  */
 public class OktaAuthentication extends DefaultGenePatternAuthentication {
     private static final Logger log = Logger.getLogger(OktaAuthentication.class);
@@ -54,6 +58,11 @@ public class OktaAuthentication extends DefaultGenePatternAuthentication {
         return AuthorizationHelper.adminServer(userId);
     }
 
+    /** require.password. Protected for tests. */
+    protected boolean passwordRequired() {
+        return ServerConfigurationFactory.instance().isPasswordRequired(GpContext.getServerContext());
+    }
+
     /** The GenePattern password check. Protected for tests. */
     protected boolean checkPassword(String user, byte[] password) throws AuthenticationException {
         return super.authenticate(user, password);
@@ -75,6 +84,11 @@ public class OktaAuthentication extends DefaultGenePatternAuthentication {
         OktaSettings.LocalLogin rule = settings().localLogin;
         if (rule == OktaSettings.LocalLogin.NONE) {
             throw new AuthenticationException(AuthenticationException.Type.INVALID_CREDENTIALS, "Password sign-in is switched off; sign in with Okta");
+        }
+        if (!passwordRequired()) {
+            // fail closed: with require.password=false any user name would get in without a password
+            log.warn("Okta: password sign-in refused for " + user + ": require.password is false (set it to true to allow okta.local.login)");
+            throw new AuthenticationException(AuthenticationException.Type.INVALID_CREDENTIALS, "Password sign-in needs require.password=true; sign in with Okta");
         }
         boolean ok = checkPassword(user, password);
         if (ok && rule == OktaSettings.LocalLogin.ADMINS && !isAdmin(user)) {
