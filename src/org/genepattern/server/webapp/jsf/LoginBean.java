@@ -17,6 +17,7 @@ import org.genepattern.server.config.GpContext;
 import org.genepattern.server.config.ServerConfigurationFactory;
 import org.genepattern.server.webapp.LoginManager;
 import org.genepattern.server.webapp.rest.api.v1.oauth.OAuthConstants;
+import org.genepattern.server.webapp.rest.api.v1.oauth.okta.OktaSettings;
 
 /**
  * Backing bean for pages/login.
@@ -36,6 +37,9 @@ public class LoginBean {
     private final boolean isCreateAccountAllowed;
     private final boolean isGlobusEnabled;
     private final boolean isAnonymousAllowed;
+    private final boolean isOktaEnabled;
+    private final boolean isPasswordFormShown;
+    private final String oktaButtonLabel;
 
     public LoginBean() {
         final GpConfig gpConfig=ServerConfigurationFactory.instance();
@@ -52,6 +56,31 @@ public class LoginBean {
             // use just the class name to protect against package rearrangement in the future
             isGlobusEnabled = (authClass.endsWith("GlobusAuthentication"));
         }
+
+        // Okta: a "Sign in with Okta" button; the password form only if okta.local.login isn't none
+        isOktaEnabled = OktaSettings.isPluginSelected(authClass);
+        if (isOktaEnabled) {
+            OktaSettings okta = OktaSettings.fromConfig();
+            isPasswordFormShown = okta.localLogin != OktaSettings.LocalLogin.NONE;
+            oktaButtonLabel = okta.buttonLabel;
+        }
+        else {
+            isPasswordFormShown = true;
+            oktaButtonLabel = "";
+        }
+    }
+
+    public boolean isOktaEnabled() {
+        return isOktaEnabled;
+    }
+
+    /** Show the username and password form (always, unless Okta is on with okta.local.login: none) */
+    public boolean isPasswordFormShown() {
+        return isPasswordFormShown;
+    }
+
+    public String getOktaButtonLabel() {
+        return oktaButtonLabel;
     }
 
     public String getPassword() {
@@ -63,7 +92,8 @@ public class LoginBean {
     }
 
     public boolean isCreateAccountAllowed() {
-        return isCreateAccountAllowed;
+        // with Okta, the first Okta sign-in creates the account; no self-registration
+        return isCreateAccountAllowed && !isOktaEnabled;
     }
     
     public boolean isShowRegistrationLink() {

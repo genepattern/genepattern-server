@@ -34,6 +34,7 @@ import org.genepattern.server.config.ServerConfigurationFactory;
 import org.genepattern.server.database.HibernateUtil;
 import org.genepattern.server.recaptcha.ReCaptchaSession;
 import org.genepattern.server.webapp.LoginManager;
+import org.genepattern.server.webapp.rest.api.v1.oauth.okta.OktaAuthentication;
 
 /**
  * Backing bean for creating a new user.
@@ -175,6 +176,10 @@ public class RegistrationBean {
      */
     
     public void registerUser(final ActionEvent event) {
+        if (OktaAuthentication.isActive()) {
+            log.info("Okta: refused self-registration of '" + username + "'");
+            throw new SecurityException(OktaAuthentication.NO_SELF_REGISTRATION);
+        }
         try {
             verifyReCaptcha(UIBeanHelper.getRequest());
             UserAccountManager.createUser(
