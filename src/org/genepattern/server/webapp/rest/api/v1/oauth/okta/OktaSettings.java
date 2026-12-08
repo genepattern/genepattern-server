@@ -104,7 +104,17 @@ public class OktaSettings {
             }
         };
         String gpUrl = gpConfig.getGenePatternURL() == null ? null : gpConfig.getGenePatternURL().toString();
-        return new OktaSettings(source, gpUrl, gpConfig.getGpHomeDir());
+        return new OktaSettings(source, gpUrl, baseDir(gpConfig.getGpHomeDir(), gpConfig.getResourcesDir()));
+    }
+
+    /**
+     * The folder a relative okta.client.secret.file is in: GENEPATTERN_HOME, or, on servers that
+     * don't set it (those first installed with 3.9.1 or earlier, such as the Docker image), the
+     * folder holding the resources folder (/opt/genepattern in the container).
+     */
+    static File baseDir(File gpHomeDir, File resourcesDir) {
+        if (gpHomeDir != null) return gpHomeDir;
+        return resourcesDir == null ? null : resourcesDir.getAbsoluteFile().getParentFile();
     }
 
     /** Is authentication.class the Okta plugin? (by class name, as LoginBean does for Globus) */

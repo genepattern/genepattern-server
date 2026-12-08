@@ -127,6 +127,14 @@ public class TestOktaSettings {
     }
 
     @Test
+    public void secretFileFolderWithoutGenePatternHome() {
+        assertEquals(new File("/opt/genepattern"), OktaSettings.baseDir(new File("/opt/genepattern"), new File("/elsewhere/resources")));
+        // GENEPATTERN_HOME not set (servers first installed with 3.9.1 or earlier, the Docker image)
+        assertEquals(new File("/opt/genepattern"), OktaSettings.baseDir(null, new File("/opt/genepattern/resources")));
+        assertEquals(null, OktaSettings.baseDir(null, null));
+    }
+
+    @Test
     public void clientSecretFromFile() throws Exception {
         File home = tmp.newFolder("gphome");
         File dir = new File(home, "resources/okta");
