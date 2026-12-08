@@ -61,7 +61,8 @@ public class LoginBean {
         isOktaEnabled = OktaSettings.isPluginSelected(authClass);
         if (isOktaEnabled) {
             OktaSettings okta = OktaSettings.fromConfig();
-            isPasswordFormShown = okta.localLogin != OktaSettings.LocalLogin.NONE;
+            // password sign-in also needs require.password=true (see OktaAuthentication)
+            isPasswordFormShown = okta.localLogin != OktaSettings.LocalLogin.NONE && isPasswordRequired;
             oktaButtonLabel = okta.buttonLabel;
         }
         else {
@@ -74,7 +75,7 @@ public class LoginBean {
         return isOktaEnabled;
     }
 
-    /** Show the username and password form (always, unless Okta is on with okta.local.login: none) */
+    /** Show the username and password form: always, unless Okta is on with okta.local.login none or require.password false */
     public boolean isPasswordFormShown() {
         return isPasswordFormShown;
     }

@@ -24,6 +24,9 @@ import org.genepattern.server.user.UserDAO;
  *       okta.sub user property is set.</li>
  *   <li>An account already linked to a different sub is refused, never merged.</li>
  * </ul>
+ * Linking runs under one lock and is committed before the caller marks the user as signed in,
+ * so two sign-ins can't both claim the same unlinked account, and a failed commit leaves no
+ * signed-in session behind.
  * Okta groups never grant GenePattern admin rights.
  */
 public class OktaAccountLinker {
@@ -37,6 +40,8 @@ public class OktaAccountLinker {
     static final String NOT_IN_GROUP = "Sign-in refused: your Okta account is not in the group allowed to use this GenePattern server. Contact the GenePattern admin.";
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    /** GenePattern runs in one JVM: one lock makes check-then-link atomic. */
+    private static final Object LINK_LOCK = new Object();
 
     /** The user accounts: the GenePattern database, or a map in tests. */
     public interface AccountStore {
@@ -51,6 +56,9 @@ public class OktaAccountLinker {
 
         /** Throws if this isn't a valid GenePattern user name. */
         void validateUsername(String username) throws AuthenticationException;
+
+        /** Commit the changes so far (and carry on in a new transaction). */
+        void commit();
     }
 
     private final AccountStore store;
@@ -98,8 +106,16 @@ public class OktaAccountLinker {
         }
     }
 
-    /** Create or link the account; returns its GenePattern user ID. */
+    /** Create or link the account, and commit; returns its GenePattern user ID. */
     public String link(String username, String sub, String email) throws OktaException {
+        synchronized (LINK_LOCK) {
+            String userId = linkLocked(username, sub, email);
+            store.commit();
+            return userId;
+        }
+    }
+
+    private String linkLocked(String username, String sub, String email) throws OktaException {
         String userId = store.findUserId(username);
         if (userId == null) {
             try {
@@ -151,6 +167,7 @@ public class OktaAccountLinker {
         }
 
         public String findUserId(String username) {
+            // equality with case ignored, not a LIKE pattern (see UserDAO.findByIdIgnoreCase)
             User u = dao().findByIdIgnoreCase(username);
             return u == null ? null : u.getUserId();
         }
@@ -171,6 +188,11 @@ public class OktaAccountLinker {
 
         public void validateUsername(String username) throws AuthenticationException {
             UserAccountManager.validateUsername(gpConfig, username);
+        }
+
+        public void commit() {
+            if (mgr.isInTransaction()) mgr.commitTransaction();
+            mgr.beginTransaction();
         }
     }
 }

@@ -6,6 +6,7 @@ package org.genepattern.server.user;
 
 // Generated Sep 21, 2006 12:36:06 PM by Hibernate Tools 3.1.0.beta5
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
@@ -44,6 +45,11 @@ public class UserDAO extends BaseDAO {
         return (User) this.mgr.getSession().get("org.genepattern.server.user.User", id);
     }
     
+    /**
+     * The user whose ID equals id with case ignored (an exact match first), or null.
+     * ilike only narrows the candidates: in it "_" and "%" are wildcards, so "adm_n" would
+     * otherwise find "admin".
+     */
     public User findByIdIgnoreCase(String id) {
         if (id == null) {
             return null;
@@ -55,10 +61,27 @@ public class UserDAO extends BaseDAO {
 
         @SuppressWarnings("rawtypes")
         List results = criteria.list();
-        if (results != null && results.size() > 0) {
-            return (User) results.get(0);
+        if (results == null) {
+            return null;
         }
-        return null;
+        List<String> ids = new ArrayList<String>();
+        for (Object o : results) {
+            ids.add(((User) o).getUserId());
+        }
+        int i = indexOfIgnoreCase(id, ids);
+        return i < 0 ? null : (User) results.get(i);
+    }
+
+    /** Index of the ID equal to id (exactly, else with case ignored), or -1. Never a pattern match. */
+    public static int indexOfIgnoreCase(String id, List<String> ids) {
+        int found = -1;
+        for (int i = 0; i < ids.size(); i++) {
+            String candidate = ids.get(i);
+            if (candidate == null || !candidate.equalsIgnoreCase(id)) continue;
+            if (candidate.equals(id)) return i;
+            if (found < 0) found = i;
+        }
+        return found;
     }
 
     

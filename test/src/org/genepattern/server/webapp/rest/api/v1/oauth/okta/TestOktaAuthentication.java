@@ -29,6 +29,7 @@ public class TestOktaAuthentication {
     private FakeHttp http;
     private Set<String> admins;
     private Set<String> checkedPasswords;
+    private boolean passwordRequired = true;
     private OktaAuthentication plugin;
 
     @Before
@@ -42,6 +43,11 @@ public class TestOktaAuthentication {
             @Override
             protected OktaSettings settings() {
                 return currentSettings();
+            }
+
+            @Override
+            protected boolean passwordRequired() {
+                return passwordRequired;
             }
 
             @Override
@@ -106,6 +112,16 @@ public class TestOktaAuthentication {
     public void localLoginNone() throws Exception {
         config.put(OktaSettings.PROP_LOCAL_LOGIN, "none");
         refused("admin", "right");
+        refused("jdoe", "right");
+        assertTrue("passwords aren't even checked", checkedPasswords.isEmpty());
+    }
+
+    @Test
+    public void noPasswordSignInWithoutRequirePassword() throws Exception {
+        // require.password=false would let a bare user name in: refused whatever okta.local.login says
+        passwordRequired = false;
+        refused("admin", "right");
+        config.put(OktaSettings.PROP_LOCAL_LOGIN, "all");
         refused("jdoe", "right");
         assertTrue("passwords aren't even checked", checkedPasswords.isEmpty());
     }

@@ -11,9 +11,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.util.Arrays;
 import java.util.Map;
 
 import org.genepattern.junitutil.OktaTestSupport.FakeStore;
+import org.genepattern.server.user.UserDAO;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -168,6 +170,23 @@ public class TestOktaAccountLinker {
         // and later sign-ins by the same Okta user work, updating the email
         assertEquals("JDoe", linker.link("jdoe", "00uJDOE", "jane.doe@sbpdiscovery.org"));
         assertEquals("jane.doe@sbpdiscovery.org", store.getProperty("JDoe", OktaAccountLinker.PROP_EMAIL));
+    }
+
+    @Test
+    public void caseInsensitiveMatchIsExactNotAPattern() {
+        // "_" is a LIKE wildcard: the ilike candidates for "alic_" can include "alice"
+        assertEquals(-1, UserDAO.indexOfIgnoreCase("alic_", Arrays.asList("alice")));
+        assertEquals(1, UserDAO.indexOfIgnoreCase("alic_", Arrays.asList("alice", "ALIC_")));
+        assertEquals(1, UserDAO.indexOfIgnoreCase("Bob", Arrays.asList("BOB", "Bob")));
+        assertEquals(0, UserDAO.indexOfIgnoreCase("bob", Arrays.asList("BOB", "b%b")));
+    }
+
+    @Test
+    public void linkingIsCommitted() throws Exception {
+        linker.link("jdoe", "00uJDOE", "jdoe@sbpdiscovery.org");
+        assertEquals(1, store.commits);
+        linker.link("jdoe", "00uJDOE", "jdoe@sbpdiscovery.org");
+        assertEquals(2, store.commits);
     }
 
     @Test
