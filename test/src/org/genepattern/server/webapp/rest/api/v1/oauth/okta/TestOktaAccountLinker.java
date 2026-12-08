@@ -7,12 +7,17 @@ import static org.genepattern.junitutil.OktaTestSupport.claims;
 import static org.genepattern.junitutil.OktaTestSupport.config;
 import static org.genepattern.junitutil.OktaTestSupport.settings;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.genepattern.junitutil.OktaTestSupport.FakeStore;
 import org.genepattern.server.user.UserDAO;
@@ -187,6 +192,79 @@ public class TestOktaAccountLinker {
         assertEquals(1, store.commits);
         linker.link("jdoe", "00uJDOE", "jdoe@sbpdiscovery.org");
         assertEquals(2, store.commits);
+    }
+
+    /** A store whose first commit blocks until released, and which counts lookups from other threads. */
+    private static class BlockingStore extends FakeStore {
+        final CountDownLatch inCommit = new CountDownLatch(1);
+        final CountDownLatch release = new CountDownLatch(1);
+        final AtomicInteger lookupsDuringCommit = new AtomicInteger();
+        volatile Thread committer;
+
+        @Override
+        public synchronized String findUserId(String username) {
+            if (committer != null && committer != Thread.currentThread()) lookupsDuringCommit.incrementAndGet();
+            return super.findUserId(username);
+        }
+
+        @Override
+        public void commit() {
+            if (committer == null) {
+                committer = Thread.currentThread();
+                inCommit.countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            super.commit();
+        }
+    }
+
+    private static Thread linkInThread(final OktaAccountLinker l, final String sub, final AtomicReference<Object> result) {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    result.set(l.link("jdoe", sub, "jdoe@sbpdiscovery.org"));
+                }
+                catch (Throwable e) {
+                    result.set(e);
+                }
+            }
+        });
+        t.start();
+        return t;
+    }
+
+    @Test
+    public void secondSubWaitsForTheFirstCommitAndIsRefused() throws Exception {
+        BlockingStore blocking = new BlockingStore();
+        blocking.add("jdoe"); // an existing, unlinked account
+        OktaAccountLinker l = new OktaAccountLinker(blocking);
+
+        AtomicReference<Object> first = new AtomicReference<Object>();
+        AtomicReference<Object> second = new AtomicReference<Object>();
+        Thread a = linkInThread(l, "00uFIRST", first);
+        assertTrue("first link should reach commit", blocking.inCommit.await(10, TimeUnit.SECONDS));
+        Thread b = linkInThread(l, "00uSECOND", second);
+
+        // while the first commit is in progress, the second link must not even look the account up
+        b.join(300);
+        assertTrue("second link should be waiting", b.isAlive());
+        assertEquals(0, blocking.lookupsDuringCommit.get());
+
+        blocking.release.countDown();
+        a.join(10000);
+        b.join(10000);
+        assertFalse(a.isAlive() || b.isAlive());
+
+        assertEquals("jdoe", first.get());
+        assertTrue("second link should be refused, got " + second.get(), second.get() instanceof OktaException);
+        assertEquals(OktaAccountLinker.LINKED_TO_OTHER, ((OktaException) second.get()).getUserMessage());
+        assertEquals("00uFIRST", blocking.getProperty("jdoe", OktaAccountLinker.PROP_SUB));
+        assertEquals(1, blocking.commits); // the refused link commits nothing
     }
 
     @Test
