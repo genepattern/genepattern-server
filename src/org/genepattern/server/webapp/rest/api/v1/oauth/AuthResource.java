@@ -35,6 +35,7 @@ import org.genepattern.server.webapp.LoginManager;
 import org.genepattern.server.webapp.OAuthManager;
 import org.genepattern.server.webapp.jsf.ForgotPasswordBean;
 import org.genepattern.server.webapp.jsf.RegistrationBean;
+import org.genepattern.server.webapp.rest.api.v1.oauth.okta.OktaAuthentication;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -283,7 +284,11 @@ public class AuthResource {
                 return tokenError(OAuthError.TokenResponse.INVALID_REQUEST, "username and password are required");
             }
             try {
-                UserAccountManager.instance().authenticateUser(username, password.getBytes());
+                // through the authentication plugin, as REST basic auth does, so its rules apply
+                // (the default plugin checks the GenePattern database, exactly as before)
+                if (!UserAccountManager.instance().getAuthentication().authenticate(username, password.getBytes())) {
+                    return tokenError(OAuthError.TokenResponse.INVALID_GRANT, "invalid username or password");
+                }
             }
             catch (AuthenticationException e) {
                 return tokenError(OAuthError.TokenResponse.INVALID_GRANT, "invalid username or password");
@@ -414,6 +419,11 @@ public class AuthResource {
     @Consumes("application/json")
     @Produces("application/json")
     public Response register(@Context HttpServletRequest request) throws OAuthSystemException {
+        if (OktaAuthentication.isActive()) {
+            log.info("OAuth2 register refused: accounts are created by signing in with Okta");
+            OAuthResponse res = OAuthASResponse.errorResponse(HttpServletResponse.SC_FORBIDDEN).error(OAuthProblemException.error(OktaAuthentication.NO_SELF_REGISTRATION)).buildJSONMessage();
+            return Response.status(res.getResponseStatus()).entity(res.getBody()).build();
+        }
         JSONHttpServletRequestWrapper request2 = new JSONHttpServletRequestWrapper(request);
 
         String username = request2.getParameter(OAuth.OAUTH_USERNAME);

@@ -20,6 +20,7 @@
             /* <![CDATA[ */
             function onLoad() {
                 var objForm = document.forms["loginForm"];
+                if (!objForm || !objForm.username) return;
                 objForm.username.required = 1;
                 objForm.username.err = "Username is required";
             }
@@ -90,6 +91,17 @@
                             </tr>
                         </table>
 
+                        <t:div rendered="#{loginBean.oktaEnabled}" style="margin-bottom:20px">
+                            <h:outputLink value="#{facesContext.externalContext.requestContextPath}/oauthokta"
+                                          styleClass="btn btn-primary" style="margin:10px 0 20px 0;font-size:1.1em">
+                                <h:outputText value="#{loginBean.oktaButtonLabel}" />
+                            </h:outputLink>
+                            <t:div rendered="#{loginBean.passwordFormShown}">
+                                <hr/>
+                                <h3><h:outputText value="Local and admin accounts" /></h3>
+                            </t:div>
+                        </t:div>
+
                         <h:outputText
                                 value="Username and password do not match."
                                 style="color: red; font-weight: bold;"
@@ -105,7 +117,7 @@
                                       rendered="#{loginBean.invalidPassword}"
                                       style="color: red; font-weight: bold;" />
 
-                        <h:panelGrid columns="2">
+                        <h:panelGrid columns="2" rendered="#{loginBean.passwordFormShown}">
                             <h:outputLabel value="Username:" for="username" />
                             <t:inputText size="50" value="#{loginBean.username}" id="username" required="true" requiredMessage="Username is required">
                                 <f:attribute name="forceId" value="true" />
@@ -117,10 +129,10 @@
                                 <f:attribute name="forceId" value="true" />
                             </t:inputSecret>
                         </h:panelGrid>
-                        <h:commandButton id="signIn" actionListener="#{loginBean.submitLogin}" style="margin-left:66px" value="Sign in" />
+                        <h:commandButton id="signIn" actionListener="#{loginBean.submitLogin}" style="margin-left:66px" value="Sign in" rendered="#{loginBean.passwordFormShown}" />
                         <br />
                         <h:outputLink value="#{facesContext.externalContext.requestContextPath}/pages/forgotPassword.jsf"
-                                      rendered="#{loginBean.passwordRequired}"  style="margin-left:288px">
+                                      rendered="#{loginBean.passwordRequired and loginBean.passwordFormShown}"  style="margin-left:288px">
                             Forgot your password?
                         </h:outputLink>
 						<br/>

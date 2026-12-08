@@ -319,7 +319,7 @@
   <init-param>
   <!-- List of jsf pages that user can access if not logged in. If user requests one of these pages while logged in, he goes to the requested page. -->
    <param-name>no.login.required</param-name>
-   <param-value>getTaskDoc.jsp,/module/doc, getTaskDocError.jsp, about.jsf,contactUs.jsf, registerServer.jsf, contactUs.jsf, registerServer.jsf, unregisteredServer.jsf, terms.jsf, systemMessage.jsf</param-value>
+   <param-value>getTaskDoc.jsp,/module/doc, getTaskDocError.jsp, about.jsf,contactUs.jsf, registerServer.jsf, contactUs.jsf, registerServer.jsf, unregisteredServer.jsf, terms.jsf, systemMessage.jsf, signedOut.jsp</param-value>
   </init-param>
   <init-param>
    <param-name>home.page</param-name>
@@ -782,6 +782,26 @@
  <servlet-mapping>
   <servlet-name>GlobusOAuthCallbackServlet</servlet-name>
   <url-pattern>/oauthcallback</url-pattern>
+ </servlet-mapping>
+ <!-- Okta sign-in (OpenID Connect); used only when authentication.class is OktaAuthentication.
+      Not behind AuthenticationFilter, like /oauthglobus. -->
+ <servlet>
+  <display-name>OktaOAuthServlet</display-name>
+  <servlet-name>OktaOAuthServlet</servlet-name>
+  <servlet-class>org.genepattern.server.webapp.rest.api.v1.oauth.okta.OktaOAuthServlet</servlet-class>
+ </servlet>
+ <servlet-mapping>
+  <servlet-name>OktaOAuthServlet</servlet-name>
+  <url-pattern>/oauthokta</url-pattern>
+ </servlet-mapping>
+ <servlet>
+  <display-name>OktaOAuthCallbackServlet</display-name>
+  <servlet-name>OktaOAuthCallbackServlet</servlet-name>
+  <servlet-class>org.genepattern.server.webapp.rest.api.v1.oauth.okta.OktaOAuthCallbackServlet</servlet-class>
+ </servlet>
+ <servlet-mapping>
+  <servlet-name>OktaOAuthCallbackServlet</servlet-name>
+  <url-pattern>/oauthokta/callback</url-pattern>
  </servlet-mapping>
  <servlet>
  	<description>

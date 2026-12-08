@@ -9,13 +9,21 @@ package org.genepattern.server.webapp.jsf;
 
 import static org.genepattern.server.webapp.jsf.UIBeanHelper.getRequest;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import javax.faces.event.ActionEvent;
 
+import org.apache.log4j.Logger;
 import org.genepattern.server.config.GpConfig;
 import org.genepattern.server.config.GpContext;
 import org.genepattern.server.config.ServerConfigurationFactory;
+import org.genepattern.server.user.UserDAO;
+import org.genepattern.server.webapp.rest.api.v1.oauth.okta.OktaAccountLinker;
+import org.genepattern.server.webapp.rest.api.v1.oauth.okta.OktaSettings;
 
 public class MySettingsBean {
+    private static final Logger log = Logger.getLogger(MySettingsBean.class);
     private String[] modes;
     private String currentMode;
 
@@ -41,7 +49,29 @@ public class MySettingsBean {
             : new String[] { "Change Email", "History", "Visualizer Memory" };
         }
         
+        // Okta owns the passwords of accounts linked to Okta
+        if (OktaSettings.isPluginSelected(authClass) && isLinkedToOkta(UIBeanHelper.getUserId())) {
+            List<String> list = new ArrayList<String>();
+            for (String mode : modes) {
+                if (!"Change Password".equals(mode)) list.add(mode);
+            }
+            modes = list.toArray(new String[list.size()]);
+        }
+
         currentMode = modes[0]; // Default
+    }
+
+    private static boolean isLinkedToOkta(String userId) {
+        if (userId == null) return false;
+        try {
+            UserDAO dao = new UserDAO();
+            String sub = UserDAO.getPropertyValue(dao.getUserProps(userId), OktaAccountLinker.PROP_SUB, null);
+            return sub != null && sub.length() > 0;
+        }
+        catch (Throwable t) {
+            log.error("could not read " + OktaAccountLinker.PROP_SUB + " for " + userId, t);
+            return false;
+        }
     }
 
     public String getCurrentMode() {
