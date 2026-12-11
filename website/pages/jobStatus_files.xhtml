@@ -65,7 +65,7 @@
                     </h:outputText>
                     <h:outputText rendered="#{not p.jnlp and p.name ne 'launch_igv.html'}">
                         <a class="jobresult-file-output" name="#{p.name}" data-kind="#{p.kind}" style="color:#0066FF;" href="#{p.link}" onclick="openFileWidget(this, '#menus-jobs'); return false;"><img src="/gp/images/outputFile.gif" title="output file" /> #{p.truncatedDisplayValue}</a> (#{p.formattedSize})
-                        <h:outputText rendered="#{jobInfo.featuredOutput eq p}" value=" &#9733;" title="featured output" />
+                        <h:outputText rendered="#{p.primaryOutput}" value=" &#9733;" title="primary output" />
                     </h:outputText>
                     <h:outputText rendered="#{not empty p.lastModified and not p.jnlp and p.name ne 'launch_igv.html'}">
                         <font size="-2">(Last modified: #{p.lastModified})</font>

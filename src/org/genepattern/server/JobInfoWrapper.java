@@ -339,6 +339,18 @@ public class JobInfoWrapper implements Serializable {
         private boolean isTaskLog = false;
         private boolean isChildJobResult = false;
         private boolean isJnlp = false;
+        private boolean primaryOutput = false;
+
+        /**
+         * @return true iff this file is selected by the 'job.primaryOutput' setting.
+         */
+        public boolean isPrimaryOutput() {
+            return primaryOutput;
+        }
+
+        void setPrimaryOutput(boolean primaryOutput) {
+            this.primaryOutput = primaryOutput;
+        }
 
         /**
          * 
@@ -817,6 +829,9 @@ public class JobInfoWrapper implements Serializable {
         String jobDir = GenePatternAnalysisTask.getJobDir(""+jobInfo.getJobNumber());
         this.outputDir = new File(jobDir);
         processParameterInfoArray();
+        // compute (and flag) the primary outputs now, so the file list can use OutputFile.isPrimaryOutput
+        this.primaryOutputs = null;
+        getPrimaryOutputs();
         this.jobPermissionsBean = null;
         
         initPurgeDate();
@@ -958,27 +973,33 @@ public class JobInfoWrapper implements Serializable {
 
     /**
      * Optional module (or server) setting: a comma-separated list of filename globs,
-     * e.g. '*_dashboard.html'. The first matching top-level output file is shown
-     * prominently at the top of the job results page.
+     * e.g. '*_dashboard.html, *_report.pdf'. The matching top-level output files (at most
+     * MAX_PRIMARY_OUTPUTS) are shown prominently on the job results page.
      */
-    public static final String PROP_FEATURED_OUTPUT = "job.featuredOutput";
+    public static final String PROP_PRIMARY_OUTPUT = "job.primaryOutput";
+    public static final int MAX_PRIMARY_OUTPUTS = 4;
 
-    private boolean featuredOutputInitialized = false;
-    private OutputFile featuredOutput = null;
+    private List<OutputFile> primaryOutputs = null;
 
     /**
-     * Find the featured output file. Only top-level files (no '/' in the name) are considered.
-     * Patterns are tried in order; for each pattern the first matching file wins.
+     * Find the primary output files. Only top-level files (no '/' in the name) are considered.
+     * Patterns are tried in order; each pattern contributes the first matching file that is not
+     * already in the result (so a file matched by an earlier pattern is skipped, and a later
+     * match from the same pattern is used instead). At most MAX_PRIMARY_OUTPUTS files are returned.
      *
      * @param outputFiles the job's output files
      * @param patterns comma-separated list of filename globs, can be null or empty
-     * @return the matching output file, or null if there is no match
+     * @return the matching output files in pattern order, never null
      */
-    protected static OutputFile findFeaturedOutput(final List<OutputFile> outputFiles, final String patterns) {
+    protected static List<OutputFile> findPrimaryOutputs(final List<OutputFile> outputFiles, final String patterns) {
+        final List<OutputFile> found = new ArrayList<OutputFile>();
         if (outputFiles == null || patterns == null || patterns.trim().length() == 0) {
-            return null;
+            return found;
         }
         for(final String pattern : patterns.split(",")) {
+            if (found.size() >= MAX_PRIMARY_OUTPUTS) {
+                break;
+            }
             final String trimmed = pattern.trim();
             if (trimmed.length() == 0) {
                 continue;
@@ -987,38 +1008,42 @@ public class JobInfoWrapper implements Serializable {
             glob.setFilterExpression(trimmed);
             for(final OutputFile outputFile : outputFiles) {
                 final String name = outputFile.getName();
-                if (name == null || name.indexOf('/') >= 0) {
+                if (name == null || name.indexOf('/') >= 0 || found.contains(outputFile)) {
                     continue;
                 }
                 if (glob.accept(null, name)) {
-                    return outputFile;
+                    found.add(outputFile);
+                    break;
                 }
             }
         }
-        return null;
+        return found;
     }
 
     /**
-     * @return the output file named by the 'job.featuredOutput' setting, or null if there isn't one.
+     * @return the output files selected by the 'job.primaryOutput' setting, never null.
+     * Computed once; also flags each file with OutputFile.isPrimaryOutput().
      */
-    public OutputFile getFeaturedOutput() {
-        if (!featuredOutputInitialized) {
-            featuredOutputInitialized = true;
+    public List<OutputFile> getPrimaryOutputs() {
+        if (primaryOutputs == null) {
             try {
                 final GpContext jobContext = GpContext.getContextForJob(jobInfo, taskInfo);
-                final String patterns = ServerConfigurationFactory.instance().getGPProperty(jobContext, PROP_FEATURED_OUTPUT);
-                featuredOutput = findFeaturedOutput(outputFiles, patterns);
+                final String patterns = ServerConfigurationFactory.instance().getGPProperty(jobContext, PROP_PRIMARY_OUTPUT);
+                primaryOutputs = findPrimaryOutputs(outputFiles, patterns);
+                for(final OutputFile outputFile : primaryOutputs) {
+                    outputFile.setPrimaryOutput(true);
+                }
             }
             catch (Throwable t) {
-                log.error("Error getting "+PROP_FEATURED_OUTPUT+" for job "+(jobInfo==null ? null : jobInfo.getJobNumber()), t);
-                featuredOutput = null;
+                log.error("Error getting "+PROP_PRIMARY_OUTPUT+" for job "+(jobInfo==null ? null : jobInfo.getJobNumber()), t);
+                primaryOutputs = new ArrayList<OutputFile>();
             }
         }
-        return featuredOutput;
+        return primaryOutputs;
     }
 
-    public boolean getHasFeaturedOutput() {
-        return getFeaturedOutput() != null;
+    public boolean getHasPrimaryOutput() {
+        return !getPrimaryOutputs().isEmpty();
     }
 
     private static final DateFormat purgeDateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);

@@ -720,12 +720,114 @@
                                 <ui:param name="jobStatus" value="#{jobStatusBean.jobStatus}" />
                             </ui:include>
 
-                            <h:outputText rendered="#{jobStatusBean.jobStatus.isFinished and jobStatusBean.jobInfo.hasFeaturedOutput}">
-                                <div style="background-color:#f4f8fc; border:1px solid #b8cce4; padding:6px 10px; margin:6px 0;">
-                                    <strong>&#9733; #{jobStatusBean.jobInfo.featuredOutput.name}</strong>
-                                    &#160;
-                                    <a style="color:#0066FF;" href="#{jobStatusBean.jobInfo.featuredOutput.link}" target="_blank" rel="noopener">[Open in new tab]</a>
+                            <h:outputText rendered="#{jobStatusBean.jobStatus.isFinished and jobStatusBean.jobInfo.hasPrimaryOutput}">
+                                <style type="text/css">
+                                    .gp-primary-bar { background-color:#f4f8fc; border:1px solid #b8cce4; padding:6px 10px; margin:6px 0; }
+                                    .gp-primary-bar .gp-primary-file { margin-left:12px; white-space:nowrap; }
+                                    .gp-primary-output-overlay { position:fixed; left:6px; right:6px; bottom:6px; z-index:1000; display:flex; flex-direction:column; background:#fff; border:1px solid #b8cce4; box-shadow:0 2px 12px rgba(0,0,0,.35); }
+                                    .gp-primary-output-overlay .gpo-head { flex:none; display:flex; align-items:center; background-color:#f4f8fc; border-bottom:1px solid #b8cce4; padding:4px 10px; }
+                                    .gp-primary-output-overlay .gpo-title { font-weight:bold; margin-right:14px; white-space:nowrap; }
+                                    .gp-primary-output-overlay .gpo-tabs { flex:1; min-width:0; display:flex; overflow:hidden; }
+                                    .gp-primary-output-overlay .gpo-tab { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:3px 10px; margin-right:4px; border:1px solid #b8cce4; border-radius:3px; cursor:pointer; background:#fff; color:#0066FF; }
+                                    .gp-primary-output-overlay .gpo-tab.gpo-selected { background:#0066FF; color:#fff; }
+                                    .gp-primary-output-overlay .gpo-head a, .gp-primary-output-overlay .gpo-head button { margin-left:12px; white-space:nowrap; }
+                                    .gp-primary-output-overlay .gpo-body { flex:1; position:relative; min-height:0; background:#f4f4f4; }
+                                    .gp-primary-output-overlay .gpo-pane { position:absolute; top:0; left:0; right:0; bottom:0; display:none; text-align:center; }
+                                    .gp-primary-output-overlay iframe { width:100%; height:100%; border:0; background:#fff; }
+                                    .gp-primary-output-overlay img { max-width:100%; max-height:100%; object-fit:contain; position:absolute; top:0; bottom:0; left:0; right:0; margin:auto; }
+                                    .gp-primary-output-overlay .gpo-foot { flex:none; border-top:1px solid #b8cce4; padding:3px 10px; font-size:11px; color:#555; background-color:#f4f8fc; }
+                                </style>
+                                <div class="gp-primary-bar" id="gpPrimaryBar#{jobStatusBean.jobInfo.jobNumber}">
+                                    <strong>&#9733; Primary output<a href="#" class="gp-primary-show" style="display:none; margin-left:4px; font-weight:normal; color:#0066FF;">(show)</a>:</strong>
+                                    <t:dataList var="po" value="#{jobStatusBean.jobInfo.primaryOutputs}">
+                                        <span class="gp-primary-file">
+                                            <span class="gp-primary-name"><h:outputText value="#{po.name}" /></span>
+                                            <h:outputLink value="#{po.link}" target="_blank" rel="noopener" style="color:#0066FF;">[Open in new tab]</h:outputLink>
+                                        </span>
+                                    </t:dataList>
                                 </div>
+                                <script type="text/javascript">
+                                    /* <![CDATA[ */
+                                    (function($) {
+                                        var jobNumber = '#{jobStatusBean.jobInfo.jobNumber}';
+                                        var bar = $("#gpPrimaryBar" + jobNumber);
+                                        var viewable = /\.(html|htm|txt|png|jpg|jpeg|gif|svg|webp|pdf)$/;
+                                        var image = /\.(png|jpg|jpeg|gif|svg|webp)$/;
+                                        var files = [];
+                                        bar.find(".gp-primary-file").each(function() {
+                                            var name = $(this).find(".gp-primary-name").text();
+                                            if (viewable.test(name.toLowerCase())) {
+                                                files.push({ name: name, link: $(this).find("a").attr("href") });
+                                            }
+                                        });
+                                        // clean up anything left over from a previously loaded job page
+                                        $(window).off(".primaryOutput");
+                                        $(document).off(".primaryOutput");
+                                        $(".gp-primary-output-overlay").remove();
+                                        if (files.length === 0) { return; }
+
+                                        var overlay = null;
+                                        function position() {
+                                            var header = $("#header");
+                                            var top = header.length ? header.offset().top + header.outerHeight() : 71;
+                                            if (overlay) { overlay.css("top", top + 4); }
+                                        }
+                                        function close() {
+                                            $(window).off(".primaryOutput");
+                                            $(document).off(".primaryOutput");
+                                            if (overlay) { overlay.remove(); overlay = null; }
+                                        }
+                                        function select(index) {
+                                            var file = files[index];
+                                            overlay.find(".gpo-tab").removeClass("gpo-selected").eq(index).addClass("gpo-selected");
+                                            overlay.find(".gpo-open").attr("href", file.link);
+                                            overlay.find(".gpo-pane").hide();
+                                            var pane = overlay.find(".gpo-pane").eq(index);
+                                            if (pane.children().length === 0) {  // lazy: create the content on first selection
+                                                pane.append(image.test(file.name.toLowerCase()) ?
+                                                    $("<img/>").attr("src", file.link).attr("alt", file.name) :
+                                                    $("<iframe/>").attr("src", file.link).attr("title", file.name));
+                                            }
+                                            pane.show();
+                                        }
+                                        function open() {
+                                            close();
+                                            $(".gp-primary-output-overlay").remove();
+                                            overlay = $("<div class='gp-primary-output-overlay'/>").attr("id", "gpPrimaryOverlay" + jobNumber);
+                                            var head = $("<div class='gpo-head'/>").appendTo(overlay);
+                                            head.append($("<span class='gpo-title'/>").text("Primary output – job " + jobNumber));
+                                            var tabs = $("<div class='gpo-tabs'/>").appendTo(head);
+                                            var body = $("<div class='gpo-body'/>");
+                                            $.each(files, function(i, file) {
+                                                $("<span class='gpo-tab'/>").text(file.name).attr("title", file.name)
+                                                    .click(function() { select(i); }).appendTo(tabs);
+                                                body.append("<div class='gpo-pane'/>");
+                                            });
+                                            head.append($("<a class='gpo-open' target='_blank' rel='noopener'/>").text("Open in new tab"));
+                                            head.append($("<button type='button'/>").text("✕ Close").click(close));
+                                            overlay.append(body);
+                                            overlay.append($("<div class='gpo-foot'/>").text("This is the job's primary output. Close to see all of the job's files."));
+                                            bar.after(overlay);
+                                            position();
+                                            select(0);
+                                            $(window).on("resize.primaryOutput", position);
+                                            $(document).on("keydown.primaryOutput", function(e) { if (e.which === 27) { close(); } });
+                                        }
+
+                                        bar.find(".gp-primary-show").show().click(function(e) { e.preventDefault(); open(); });
+
+                                        // auto-open once per job per browser
+                                        try {
+                                            var key = "primaryOutputShown_" + jobNumber;
+                                            if (!localStorage.getItem(key)) {
+                                                localStorage.setItem(key, "true");
+                                                open();
+                                            }
+                                        }
+                                        catch (err) { /* localStorage unavailable: don't auto-open */ }
+                                    })(jQuery);
+                                    /* ]]> */
+                                </script>
                             </h:outputText>
 
                             <h:form>
