@@ -186,4 +186,35 @@ public class TestJobInfoWrapperPrimaryOutput {
         final String value = gpConfig.getGPProperty(contextFor(taskInfoWithManifestValue("*_dashboard.html")), JobInfoWrapper.PROP_PRIMARY_OUTPUT);
         Assert.assertEquals("*.csv", value);
     }
+
+    @Test
+    public void labelDefaultsToResultsOverview() {
+        Assert.assertEquals("Results Overview", JobInfoWrapper.primaryOutputLabel(null));
+        Assert.assertEquals("Results Overview", JobInfoWrapper.primaryOutputLabel(""));
+        Assert.assertEquals("Results Overview", JobInfoWrapper.primaryOutputLabel("   "));
+    }
+
+    @Test
+    public void labelIsTrimmed() {
+        Assert.assertEquals("GSEA Report", JobInfoWrapper.primaryOutputLabel("  GSEA Report "));
+    }
+
+    @Test
+    public void labelFromManifest() throws IOException {
+        final GpConfig gpConfig = config(BASE_YAML);
+        final TaskInfo taskInfo = taskInfoWithManifestValue("index.html");
+        taskInfo.giveTaskInfoAttributes().put(JobInfoWrapper.PROP_PRIMARY_OUTPUT_LABEL, "GSEA Report");
+        Assert.assertEquals("GSEA Report", gpConfig.getGPProperty(contextFor(taskInfo), JobInfoWrapper.PROP_PRIMARY_OUTPUT_LABEL));
+    }
+
+    @Test
+    public void labelFromConfigOverridesManifest() throws IOException {
+        final GpConfig gpConfig = config(BASE_YAML
+            + "module.properties:\n"
+            + "    TestModule:\n"
+            + "        job.primaryOutput.label: 'Dashboard'\n");
+        final TaskInfo taskInfo = taskInfoWithManifestValue("index.html");
+        taskInfo.giveTaskInfoAttributes().put(JobInfoWrapper.PROP_PRIMARY_OUTPUT_LABEL, "GSEA Report");
+        Assert.assertEquals("Dashboard", gpConfig.getGPProperty(contextFor(taskInfo), JobInfoWrapper.PROP_PRIMARY_OUTPUT_LABEL));
+    }
 }
