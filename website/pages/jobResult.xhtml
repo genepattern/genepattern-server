@@ -720,6 +720,14 @@
                                 <ui:param name="jobStatus" value="#{jobStatusBean.jobStatus}" />
                             </ui:include>
 
+                            <h:outputText rendered="#{jobStatusBean.jobStatus.isFinished and jobStatusBean.jobInfo.hasFeaturedOutput}">
+                                <div style="background-color:#f4f8fc; border:1px solid #b8cce4; padding:6px 10px; margin:6px 0;">
+                                    <strong>&#9733; #{jobStatusBean.jobInfo.featuredOutput.name}</strong>
+                                    &#160;
+                                    <a style="color:#0066FF;" href="#{jobStatusBean.jobInfo.featuredOutput.link}" target="_blank" rel="noopener">[Open in new tab]</a>
+                                </div>
+                            </h:outputText>
+
                             <h:form>
                                 <div id="filePanel#{jobStatusBean.jobInfo.jobNumber}">
                                     <ui:include src="jobStatus_files.xhtml">
