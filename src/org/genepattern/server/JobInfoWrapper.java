@@ -831,6 +831,7 @@ public class JobInfoWrapper implements Serializable {
         processParameterInfoArray();
         // compute (and flag) the primary outputs now, so the file list can use OutputFile.isPrimaryOutput
         this.primaryOutputs = null;
+        this.primaryOutputLabel = null;
         getPrimaryOutputs();
         this.jobPermissionsBean = null;
         
@@ -978,8 +979,15 @@ public class JobInfoWrapper implements Serializable {
      */
     public static final String PROP_PRIMARY_OUTPUT = "job.primaryOutput";
     public static final int MAX_PRIMARY_OUTPUTS = 4;
+    /**
+     * Optional module (or server) setting: the label shown for the primary outputs on the job
+     * results page, e.g. 'GSEA Report'. Default is DEFAULT_PRIMARY_OUTPUT_LABEL.
+     */
+    public static final String PROP_PRIMARY_OUTPUT_LABEL = "job.primaryOutput.label";
+    public static final String DEFAULT_PRIMARY_OUTPUT_LABEL = "Results Overview";
 
     private List<OutputFile> primaryOutputs = null;
+    private String primaryOutputLabel = null;
 
     /**
      * Find the primary output files. Only top-level files (no '/' in the name) are considered.
@@ -1044,6 +1052,36 @@ public class JobInfoWrapper implements Serializable {
 
     public boolean getHasPrimaryOutput() {
         return !getPrimaryOutputs().isEmpty();
+    }
+
+    /**
+     * @param configured the 'job.primaryOutput.label' setting, can be null
+     * @return the trimmed setting, or DEFAULT_PRIMARY_OUTPUT_LABEL when it is null or blank
+     */
+    protected static String primaryOutputLabel(final String configured) {
+        if (configured == null || configured.trim().length() == 0) {
+            return DEFAULT_PRIMARY_OUTPUT_LABEL;
+        }
+        return configured.trim();
+    }
+
+    /**
+     * @return the label shown for the primary outputs, from the 'job.primaryOutput.label' setting,
+     * default 'Results Overview'. Never null.
+     */
+    public String getPrimaryOutputLabel() {
+        if (primaryOutputLabel == null) {
+            String configured = null;
+            try {
+                final GpContext jobContext = GpContext.getContextForJob(jobInfo, taskInfo);
+                configured = ServerConfigurationFactory.instance().getGPProperty(jobContext, PROP_PRIMARY_OUTPUT_LABEL);
+            }
+            catch (Throwable t) {
+                log.error("Error getting "+PROP_PRIMARY_OUTPUT_LABEL+" for job "+(jobInfo==null ? null : jobInfo.getJobNumber()), t);
+            }
+            primaryOutputLabel = primaryOutputLabel(configured);
+        }
+        return primaryOutputLabel;
     }
 
     private static final DateFormat purgeDateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);

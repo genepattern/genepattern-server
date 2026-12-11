@@ -723,7 +723,9 @@
                             <h:outputText rendered="#{jobStatusBean.jobStatus.isFinished and jobStatusBean.jobInfo.hasPrimaryOutput}">
                                 <style type="text/css">
                                     .gp-primary-bar { background-color:#f4f8fc; border:1px solid #b8cce4; padding:6px 10px; margin:6px 0; }
-                                    .gp-primary-bar .gp-primary-file { margin-left:12px; white-space:nowrap; }
+                                    .gp-primary-bar .gp-primary-file { margin-left:18px; white-space:nowrap; }
+                                    .gp-primary-bar .gp-primary-open, .gp-primary-output-overlay .gpo-open { color:#0066FF; text-decoration:none; }
+                                    .gp-primary-bar .gp-primary-open { margin-left:4px; }
                                     .gp-primary-output-overlay { position:fixed; left:6px; right:6px; bottom:6px; z-index:1000; display:flex; flex-direction:column; background:#fff; border:1px solid #b8cce4; box-shadow:0 2px 12px rgba(0,0,0,.35); }
                                     .gp-primary-output-overlay .gpo-head { flex:none; display:flex; align-items:center; background-color:#f4f8fc; border-bottom:1px solid #b8cce4; padding:4px 10px; }
                                     .gp-primary-output-overlay .gpo-title { font-weight:bold; margin-right:14px; white-space:nowrap; }
@@ -731,6 +733,8 @@
                                     .gp-primary-output-overlay .gpo-tab { max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:3px 10px; margin-right:4px; border:1px solid #b8cce4; border-radius:3px; cursor:pointer; background:#fff; color:#0066FF; }
                                     .gp-primary-output-overlay .gpo-tab.gpo-selected { background:#0066FF; color:#fff; }
                                     .gp-primary-output-overlay .gpo-head a, .gp-primary-output-overlay .gpo-head button { margin-left:12px; white-space:nowrap; }
+                                    .gp-primary-output-overlay .gpo-close { background:none; border:0; padding:0 2px; cursor:pointer; color:#555; font-size:15px; line-height:1; }
+                                    .gp-primary-output-overlay .gpo-close:hover { color:#000; }
                                     .gp-primary-output-overlay .gpo-body { flex:1; position:relative; min-height:0; background:#f4f4f4; }
                                     .gp-primary-output-overlay .gpo-pane { position:absolute; top:0; left:0; right:0; bottom:0; display:none; text-align:center; }
                                     .gp-primary-output-overlay iframe { width:100%; height:100%; border:0; background:#fff; }
@@ -738,11 +742,11 @@
                                     .gp-primary-output-overlay .gpo-foot { flex:none; border-top:1px solid #b8cce4; padding:3px 10px; font-size:11px; color:#555; background-color:#f4f8fc; }
                                 </style>
                                 <div class="gp-primary-bar" id="gpPrimaryBar#{jobStatusBean.jobInfo.jobNumber}">
-                                    <strong>&#9733; Primary output<a href="#" class="gp-primary-show" style="display:none; margin-left:4px; font-weight:normal; color:#0066FF;">(show)</a>:</strong>
+                                    <strong>&#9733; <span class="gp-primary-label"><h:outputText value="#{jobStatusBean.jobInfo.primaryOutputLabel}" /></span><a href="#" class="gp-primary-show" title="Show #{jobStatusBean.jobInfo.primaryOutputLabel}" style="display:none; margin-left:6px; font-weight:normal; color:#0066FF; text-decoration:none;"><span class="glyphicon glyphicon-fullscreen" aria-label="Show #{jobStatusBean.jobInfo.primaryOutputLabel}"></span></a></strong>
                                     <t:dataList var="po" value="#{jobStatusBean.jobInfo.primaryOutputs}">
                                         <span class="gp-primary-file">
                                             <span class="gp-primary-name"><h:outputText value="#{po.name}" /></span>
-                                            <h:outputLink value="#{po.link}" target="_blank" rel="noopener" style="color:#0066FF;">[Open in new tab]</h:outputLink>
+                                            <h:outputLink value="#{po.link}" target="_blank" rel="noopener" styleClass="gp-primary-open" title="Open in new tab"><span class="glyphicon glyphicon-new-window" aria-label="Open in new tab"></span></h:outputLink>
                                         </span>
                                     </t:dataList>
                                 </div>
@@ -751,6 +755,7 @@
                                     (function($) {
                                         var jobNumber = '#{jobStatusBean.jobInfo.jobNumber}';
                                         var bar = $("#gpPrimaryBar" + jobNumber);
+                                        var label = bar.find(".gp-primary-label").text();
                                         var viewable = /\.(html|htm|txt|png|jpg|jpeg|gif|svg|webp|pdf)$/;
                                         var image = /\.(png|jpg|jpeg|gif|svg|webp)$/;
                                         var files = [];
@@ -795,7 +800,7 @@
                                             $(".gp-primary-output-overlay").remove();
                                             overlay = $("<div class='gp-primary-output-overlay'/>").attr("id", "gpPrimaryOverlay" + jobNumber);
                                             var head = $("<div class='gpo-head'/>").appendTo(overlay);
-                                            head.append($("<span class='gpo-title'/>").text("Primary output – job " + jobNumber));
+                                            head.append($("<span class='gpo-title'/>").text(label + " – job " + jobNumber));
                                             var tabs = $("<div class='gpo-tabs'/>").appendTo(head);
                                             var body = $("<div class='gpo-body'/>");
                                             $.each(files, function(i, file) {
@@ -803,10 +808,12 @@
                                                     .click(function() { select(i); }).appendTo(tabs);
                                                 body.append("<div class='gpo-pane'/>");
                                             });
-                                            head.append($("<a class='gpo-open' target='_blank' rel='noopener'/>").text("Open in new tab"));
-                                            head.append($("<button type='button'/>").text("✕ Close").click(close));
+                                            head.append($("<a class='gpo-open' target='_blank' rel='noopener' title='Open in new tab'/>")
+                                                .append("<span class='glyphicon glyphicon-new-window' aria-label='Open in new tab'></span>"));
+                                            head.append($("<button type='button' class='gpo-close' title='Close (Esc)' aria-label='Close'/>")
+                                                .append("<span class='glyphicon glyphicon-remove'></span>").click(close));
                                             overlay.append(body);
-                                            overlay.append($("<div class='gpo-foot'/>").text("This is the job's primary output. Close to see all of the job's files."));
+                                            overlay.append($("<div class='gpo-foot'/>").text("Close to see all of the job's files."));
                                             bar.after(overlay);
                                             position();
                                             select(0);
