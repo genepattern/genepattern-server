@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.log4j.Logger;
+import org.apache.oro.io.GlobFilenameFilter;
 import org.genepattern.data.pipeline.JobSubmission;
 import org.genepattern.data.pipeline.PipelineModel;
 import org.genepattern.server.config.GpConfig;
@@ -953,6 +954,71 @@ public class JobInfoWrapper implements Serializable {
         else {
             return outputFiles;
         }
+    }
+
+    /**
+     * Optional module (or server) setting: a comma-separated list of filename globs,
+     * e.g. '*_dashboard.html'. The first matching top-level output file is shown
+     * prominently at the top of the job results page.
+     */
+    public static final String PROP_FEATURED_OUTPUT = "job.featuredOutput";
+
+    private boolean featuredOutputInitialized = false;
+    private OutputFile featuredOutput = null;
+
+    /**
+     * Find the featured output file. Only top-level files (no '/' in the name) are considered.
+     * Patterns are tried in order; for each pattern the first matching file wins.
+     *
+     * @param outputFiles the job's output files
+     * @param patterns comma-separated list of filename globs, can be null or empty
+     * @return the matching output file, or null if there is no match
+     */
+    protected static OutputFile findFeaturedOutput(final List<OutputFile> outputFiles, final String patterns) {
+        if (outputFiles == null || patterns == null || patterns.trim().length() == 0) {
+            return null;
+        }
+        for(final String pattern : patterns.split(",")) {
+            final String trimmed = pattern.trim();
+            if (trimmed.length() == 0) {
+                continue;
+            }
+            final GlobFilenameFilter glob = new GlobFilenameFilter();
+            glob.setFilterExpression(trimmed);
+            for(final OutputFile outputFile : outputFiles) {
+                final String name = outputFile.getName();
+                if (name == null || name.indexOf('/') >= 0) {
+                    continue;
+                }
+                if (glob.accept(null, name)) {
+                    return outputFile;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return the output file named by the 'job.featuredOutput' setting, or null if there isn't one.
+     */
+    public OutputFile getFeaturedOutput() {
+        if (!featuredOutputInitialized) {
+            featuredOutputInitialized = true;
+            try {
+                final GpContext jobContext = GpContext.getContextForJob(jobInfo, taskInfo);
+                final String patterns = ServerConfigurationFactory.instance().getGPProperty(jobContext, PROP_FEATURED_OUTPUT);
+                featuredOutput = findFeaturedOutput(outputFiles, patterns);
+            }
+            catch (Throwable t) {
+                log.error("Error getting "+PROP_FEATURED_OUTPUT+" for job "+(jobInfo==null ? null : jobInfo.getJobNumber()), t);
+                featuredOutput = null;
+            }
+        }
+        return featuredOutput;
+    }
+
+    public boolean getHasFeaturedOutput() {
+        return getFeaturedOutput() != null;
     }
 
     private static final DateFormat purgeDateFormat = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT);
