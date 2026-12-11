@@ -1,5 +1,5 @@
 INSTALLER_URL=https://github.com/genepattern/genepattern-server/releases/download/v3.9.11-rc.5-b250/GPserver.bin
-docker build --build-arg GP_INSTALLER=${INSTALLER_URL} -t genepattern/genepattern-server:test  docker
+docker build --build-arg GP_INSTALLER=${INSTALLER_URL} -f docker/Dockerfile -t genepattern/genepattern-server:test  .
 
 To make the docker container for a build,
 
@@ -7,9 +7,17 @@ To make the docker container for a build,
 
 e.g.   INSTALLER_URL=https://github.com/genepattern/genepattern-server/releases/download/v3.9.11-rc.5-b250/GPserver.bin
 
-2. execute the build passing in the INSTALLER_URL as a build argument.  Adjust the tag to the desired value.
+2. execute the build from the root of the repository (the image also compiles gp-slurm-queue/src),
+passing in the INSTALLER_URL as a build argument.  Adjust the tag to the desired value.
 
-e.g.  docker build --build-arg GP_INSTALLER=${INSTALLER_URL} -t genepattern/genepattern-server:test  .
+e.g.  docker build --build-arg GP_INSTALLER=${INSTALLER_URL} -f docker/Dockerfile -t genepattern/genepattern-server:test  .
+
+The image includes:
+   - the Slurm job runner (WEB-INF/lib/gp-slurm-job-runner.jar, from gp-slurm-queue/src); configure it as an
+     executor in config_custom.yaml (classname org.genepattern.server.executor.drm.JobExecutor,
+     jobRunnerClassname org.genepattern.server.executor.slurm.SlurmJobRunner).
+   - a Tomcat connector on port 8081 for an HTTPS reverse proxy: point the proxy at port 8081 and GenePattern
+     builds https:// links and redirects (port 443, host name from the Host header). Port 8080 stays plain HTTP.
 
 
 3. To run it, 
