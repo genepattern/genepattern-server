@@ -58,6 +58,7 @@ import org.genepattern.server.process.InstallTasksCollectionUtils;
 import org.genepattern.server.process.SuiteRepository;
 import org.genepattern.server.process.ZipSuite;
 import org.genepattern.server.taskinstall.InstallInfo;
+import org.genepattern.server.util.AuthorizationManager;
 import org.genepattern.server.util.AuthorizationManagerFactory;
 import org.genepattern.server.util.IAuthorizationManager;
 import org.genepattern.server.webapp.jsf.AuthorizationHelper;
@@ -575,20 +576,24 @@ public class TaskIntegrator {
             } 
             else if (type.equals(ZipFileType.PIPELINE_ZIP)) {
                 isAuthorized(getUserName(), "createPipeline");
+                isAuthorized(getUserName(), AuthorizationManager.IMPORT_PIPELINE_ZIP);
                 final InstallInfo installInfo=new InstallInfo(InstallInfo.Type.PIPELINE_ZIP);
                 return GenePatternAnalysisTask.installNewTask(zipFile.getCanonicalPath(), username, privacy, recursive, taskIntegrator, installInfo);
             } 
             else if (type.equals(ZipFileType.PIPELINE_ZIP_OF_ZIPS)) {
                 isAuthorized(getUserName(), "createPipeline");
+                isAuthorized(getUserName(), AuthorizationManager.IMPORT_PIPELINE_ZIP);
                 final InstallInfo installInfo=new InstallInfo(InstallInfo.Type.PIPELINE_ZIP_OF_ZIPS);
                 return GenePatternAnalysisTask.installNewTask(zipFile.getCanonicalPath(), username, privacy, recursive, taskIntegrator, installInfo);
             } 
             else if (type.equals(ZipFileType.SUITE_ZIP)) {
                 isAuthorized(getUserName(), "createSuite");
+                isAuthorized(getUserName(), AuthorizationManager.IMPORT_SUITE_ZIP);
                 return installSuite(zipFile, privacy);
             } 
             else if (type.equals(ZipFileType.SUITE_ZIP_OF_ZIPS)) {
                 isAuthorized(getUserName(), "createSuite");
+                isAuthorized(getUserName(), AuthorizationManager.IMPORT_SUITE_ZIP);
                 return installSuiteFromZipOfZips(zipFile, recursive, privacy);
             }
         } 

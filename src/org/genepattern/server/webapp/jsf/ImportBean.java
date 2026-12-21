@@ -137,7 +137,7 @@ public class ImportBean {
 
     private String doTaskImport(final String path, int privacy, ZipFileType zipFileType) {
         final String username = UIBeanHelper.getUserId();
-        boolean createPipelineAllowed = AuthorizationHelper.createPipeline();
+        boolean createPipelineAllowed = AuthorizationHelper.createPipeline() && AuthorizationHelper.importPipelineZip();
         boolean createModuleAllowed = AuthorizationHelper.createModule();
         final LocalTaskIntegratorClient taskIntegratorClient = new LocalTaskIntegratorClient(username);
 
@@ -222,7 +222,7 @@ public class ImportBean {
     private String doSuiteImport(final String path, int privacy) {
         final String username = UIBeanHelper.getUserId();
 
-        boolean suiteInstallAllowed = AuthorizationHelper.createSuite();
+        boolean suiteInstallAllowed = AuthorizationHelper.createSuite() && AuthorizationHelper.importSuiteZip();
         if (!suiteInstallAllowed) {
             UIBeanHelper.setErrorMessage("You do not have permission to install suites on this server.");
             return "error";

@@ -129,6 +129,16 @@ public class AuthorizationHelper {
                 || authManager.checkPermission(CREATE_PRIVATE_SUITE, UIBeanHelper.getUserId());
     }
 
+    /** May the current user install a pipeline from a zip file (upload or URL)? */
+    public static boolean importPipelineZip() {
+        return authManager.checkPermission(AuthorizationManager.IMPORT_PIPELINE_ZIP, UIBeanHelper.getUserId());
+    }
+
+    /** May the current user install a suite from a zip file (upload or URL)? */
+    public static boolean importSuiteZip() {
+        return authManager.checkPermission(AuthorizationManager.IMPORT_SUITE_ZIP, UIBeanHelper.getUserId());
+    }
+
     public static boolean createSuite(String userId) {
         return authManager.checkPermission(CREATE_PUBLIC_SUITE, userId)
                 || authManager.checkPermission(CREATE_PRIVATE_SUITE, userId);

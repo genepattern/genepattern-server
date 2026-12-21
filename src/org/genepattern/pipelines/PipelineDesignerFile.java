@@ -18,6 +18,7 @@ import java.util.Map;
 
 import org.apache.log4j.Logger;
 import org.genepattern.pipelines.PipelineQueryServlet.FileCollection;
+import org.genepattern.server.util.SafeYaml;
 import org.yaml.snakeyaml.Yaml;
 
 public class PipelineDesignerFile extends File {
@@ -131,7 +132,7 @@ public class PipelineDesignerFile extends File {
     public Map<String, Object> read() {
         Map<String, Object> pdFile = null;
         try {
-            Yaml yaml = new Yaml();
+            Yaml yaml = SafeYaml.newYaml();
             pdFile = (Map<String, Object>) yaml.load(new FileInputStream(this));
         }
         catch (Throwable t) {

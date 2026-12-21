@@ -40,6 +40,23 @@ public class AuthorizationManager implements IAuthorizationManager {
         }
     }
 
+    /** Permission to install a pipeline from a zip file (upload, URL or the REST/SOAP importZip calls). */
+    public static final String IMPORT_PIPELINE_ZIP = "importPipelineZip";
+    /** Permission to install a suite from a zip file. */
+    public static final String IMPORT_SUITE_ZIP = "importSuiteZip";
+
+    /**
+     * Permissions that must not fall back to "anyone" when permissionMap.xml doesn't list them.
+     * A server upgraded with its old permissionMap.xml has no entry for these, so they use the
+     * permission named here instead (createModule: by default administrators only). Importing a
+     * zip installs files from it into the server, so it is treated like installing a module.
+     */
+    private static final HashMap<String, String> FALLBACK_PERMISSION = new HashMap<String, String>();
+    static {
+        FALLBACK_PERMISSION.put(IMPORT_PIPELINE_ZIP, "createModule");
+        FALLBACK_PERMISSION.put(IMPORT_SUITE_ZIP, "createModule");
+    }
+
     private final HashSet<String> emptySet = new HashSet<String>();
     private HashMap<String, HashSet<String>> actionPermission = new HashMap<String, HashSet<String>>();
     private HashMap<String, HashSet<String>> groupPermission = new HashMap<String, HashSet<String>>();
@@ -92,6 +109,14 @@ public class AuthorizationManager implements IAuthorizationManager {
     public boolean checkPermission(String permissionName, String userID) {
         HashSet<String> allowedGroups = groupPermission.get(permissionName);
 
+        // a permission that permissionMap.xml doesn't list uses its fallback permission, if it has one
+        if (allowedGroups == null) {
+            final String fallback = FALLBACK_PERMISSION.get(permissionName);
+            if (fallback != null) {
+                return checkPermission(fallback, userID);
+            }
+        }
+
         // the file says anyone may connect if it has a group named '*'
         // or if no restriction is specified
         if (allowedGroups == null || allowedGroups.size() == 0) {
@@ -101,7 +126,7 @@ public class AuthorizationManager implements IAuthorizationManager {
             return true;
         }
 
-        Set<String> usersGroups = UserAccountManager.instance().getGroupMembership().getGroups(userID);
+        Set<String> usersGroups = getGroups(userID);
 
         if (usersGroups == null) {
             return false;
@@ -114,6 +139,11 @@ public class AuthorizationManager implements IAuthorizationManager {
         return false;
     }
 
+
+    /** The groups the user belongs to; protected so that tests can supply them. */
+    protected Set<String> getGroups(final String userID) {
+        return UserAccountManager.instance().getGroupMembership().getGroups(userID);
+    }
 
     protected HashSet<String> getPermissionNameForLink(String link) {
         HashSet<String> perms = actionPermission.get(link);

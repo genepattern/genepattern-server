@@ -41,4 +41,16 @@
 	<group name="*"/>
 </permission>
 
+<!-- Installing a pipeline or suite from a zip file (upload, URL, or the REST/SOAP importZip calls).
+     A zip's contents are copied into the server, so by default only administrators may do this.
+     Users can still create, save and clone pipelines and suites (the create* permissions above).
+     If a server's permissionMap.xml doesn't list these two, they follow createModule. -->
+<permission name="importPipelineZip">
+	<group name="administrators"/>
+</permission>
+
+<permission name="importSuiteZip">
+	<group name="administrators"/>
+</permission>
+
 </permissionMap>
