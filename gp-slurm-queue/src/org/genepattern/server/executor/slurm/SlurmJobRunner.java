@@ -16,6 +16,7 @@ import org.genepattern.drm.DrmJobStatus;
 import org.genepattern.drm.JobRunner;
 import org.genepattern.drm.Memory;
 import org.genepattern.drm.DrmJobSubmission;
+import org.genepattern.drm.ShellQuote;
 import org.genepattern.drm.impl.lsf.core.CmdException;
 import org.genepattern.drm.impl.lsf.core.CommonsExecCmdRunner;
 import org.genepattern.server.config.GpConfig;
@@ -302,6 +303,24 @@ public class SlurmJobRunner implements JobRunner {
         }
         
         
+        // Values written into #SBATCH lines must be single tokens: some come from job properties,
+        // and a newline or space in one would add lines or options to the script.
+        try {
+            ShellQuote.checkDirectiveValue("job id", gpJobId);
+            ShellQuote.checkDirectiveValue("job.numTasksPerNode", ntasksPerNode);
+            ShellQuote.checkDirectiveValue("job.walltime", maxTime);
+            ShellQuote.checkDirectiveValue("slurm.account", account);
+            ShellQuote.checkDirectiveValue("partition", partition);
+            if (nGPU != null) ShellQuote.checkDirectiveValue("slurm.ngpus", nGPU);
+            if (nNodes != null) ShellQuote.checkDirectiveValue("job.numNodes", nNodes);
+        }
+        catch (IllegalArgumentException e) {
+            throw new CommandExecutorException(e.getMessage());
+        }
+        if (workDirPath.indexOf('\n') >= 0 || workDirPath.indexOf('\r') >= 0) {
+            throw new CommandExecutorException("Invalid working directory: " + workDirPath);
+        }
+
         String scriptText = "#!/bin/bash -l\n" +
                             "#\n" +
                             "#SBATCH --no-requeue \n" +
@@ -395,21 +414,10 @@ public class SlurmJobRunner implements JobRunner {
         
         String replacePath =  config.getGPProperty(context, "path.to.replace", null);
         
-        StringBuffer cmdBuffer = new StringBuffer();
-        // String commandLine = Joiner.on(" ").join(commandLineList);
-        // try to put quotes around args with spaces
-        for (String s: commandLineList){
-            boolean needsQuotes = false;
-            
-            if (s.contains(" ")){
-                needsQuotes = true;
-            }
-            cmdBuffer.append(" ");
-            if (needsQuotes) cmdBuffer.append("\"");
-            cmdBuffer.append(s);
-            if (needsQuotes) cmdBuffer.append("\"");
-        }
-        String commandLine = cmdBuffer.toString();
+        // Quote every argument for bash, so the job script passes exactly this argument list to the
+        // program, as the local executor does. Without it, a parameter value or file name containing
+        // $(...), backticks or ; would run as a shell command on the cluster.
+        String commandLine = ShellQuote.join(commandLineList);
         
         log.error("SBatch working dir " + workDir);
         
