@@ -25,6 +25,8 @@ use, misuse, or functionality.
 <%@ page import="net.sf.jasperreports.view.*" %>
 <%@ page import="net.sf.jasperreports.engine.*" %>
 <%@ page import="org.genepattern.server.util.DateUtils" %>
+<%@ page import="org.genepattern.server.webapp.jsf.AuthorizationHelper" %>
+<% if (!AuthorizationHelper.checkAdminServer(request, response)) { return; } %>
 
 <%
     response.setHeader("Cache-Control", "no-store"); // HTTP 1.1 cache control

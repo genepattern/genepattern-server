@@ -8,6 +8,8 @@
          session="false" contentType="text/html" language="Java" %>
 <%@ page import="java.io.FileFilter" %>
 <%@ page import="org.apache.commons.io.filefilter.WildcardFileFilter" %>
+<%@ page import="org.genepattern.server.webapp.jsf.AuthorizationHelper" %>
+<% if (!AuthorizationHelper.checkAdminServer(request, response)) { return; } %>
 <%
 
     response.setHeader("Cache-Control", "no-store"); // HTTP 1.1 cache control
