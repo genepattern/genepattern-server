@@ -4,7 +4,6 @@
 package org.genepattern.server.eula.remote;
 
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -207,7 +206,7 @@ public class PostToBroad {
         try {
             entity = new StringEntity(json, HTTP.UTF_8);
         }
-        catch (UnsupportedEncodingException e) {
+        catch (java.nio.charset.UnsupportedCharsetException e) {
             log.error(e);
             throw new InitException("Internal error intializing entity for POST: "+e.getLocalizedMessage());
         }

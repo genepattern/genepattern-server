@@ -19,7 +19,7 @@
     <property location="build" name="build" />
     <property name="junit.report.dir" location="${build}/junit/reports" />
     <property location="." name="dist" />
-    <property name="classpath" value="${lib}/crimson.jar:${lib}/dom.jar:${lib}/ejb.jar:${lib}/genepattern.properties:${lib}/jaxb-rt-1.0-ea.jar:${lib}/jaxp-api.jar:${lib}/log4j-1.2.8.jar:${lib}/omnigene.jar:${lib}/oromatcher.jar:${lib}/runtask.jar:${lib}/sax.jar:${lib}/trove.jar:${lib}/xalan.jar:${lib}/xercesImpl.jar:${lib}/xsltc.jar:${lib}/image.jar:${lib}/colt.jar" />
+    <property name="classpath" value="${lib}/crimson.jar:${lib}/dom.jar:${lib}/ejb.jar:${lib}/genepattern.properties:${lib}/jaxb-rt-1.0-ea.jar:${lib}/jaxp-api.jar:${lib}/log4j-1.2.8.jar:${lib}/omnigene.jar:${lib}/oromatcher.jar:${lib}/runtask.jar:${lib}/sax.jar:${lib}/trove.jar:${lib}/xalan.jar:${lib}/serializer.jar:${lib}/xercesImpl.jar:${lib}/image.jar:${lib}/colt.jar" />
 
     <property name="common-manifest" value="gp-common.mf" />
     <property name="uisupport-manifest" value="ui_support.mf" />
@@ -354,7 +354,7 @@
         <jar basedir="${genepattern.build}" defaultexcludes="true" excludes="**/*.form,**/*.nbattrs" includes="edu/mit/genome/gp/ui/analysis/*.class" jarfile="${genepattern.build}/analysis.jar">
 
             <manifest>
-                <attribute name="Class-Path" value="${full-jarname} hsqldb.jar xalan.jar saaj.jar jaxrpc.jar jaxb-rt-1.0-ea.jar" />
+                <attribute name="Class-Path" value="${full-jarname} hsqldb.jar xalan.jar serializer.jar saaj.jar jaxrpc.jar jaxb-rt-1.0-ea.jar" />
             </manifest>
 
         </jar>
@@ -569,8 +569,8 @@
                 <include name="axis-ant.jar" />
                 <include name="commons-discovery-0.2.jar" />
                 <include name="commons-logging.jar" />
-                <include name="commons-fileupload-1.1.1.jar" />
-                <include name="commons-io-2.0.1.jar" />
+                <include name="commons-fileupload-1.5.jar" />
+                <include name="commons-io-2.6.jar" />
                 <include name="hsqldb.jar" />
                 <include name="jaxb-rt-1.0-ea.jar" />
                 <include name="jaxp.jar" />
@@ -583,6 +583,7 @@
                 <include name="saaj.jar" />
                 <include name="wsdl4j-1.5.1.jar" />
                 <include name="xalan.jar" />
+                <include name="serializer.jar" />
             </fileset>
             <fileset dir="${genepattern.build}" includes="${full-jarname}" />
         </copy>
