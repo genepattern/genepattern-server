@@ -53,13 +53,26 @@ import javax.servlet.http.HttpServletResponse;
 
 public class CorsFilter implements Filter {
     
+    /** Config setting: the browser origins (e.g. "https://notebook.example.org") allowed to call GenePattern with the user's cookies. */
+    public static final String PROP_ALLOWED_ORIGINS = "cors.allowed.origins";
+
     /**
-     * proposed CorsFilter implementation
+     * CORS headers for a cross-origin request.
+     *
+     * An origin listed in cors.allowed.origins (or the server's own) gets its origin back with
+     * Access-Control-Allow-Credentials, so the browser sends the user's GenePattern cookies.
+     * Any other origin gets "*" without credentials: it can still call the REST API with its own
+     * Authorization header (a token or a password), but can't act as a signed-in user through the
+     * browser's cookies. (Before Dec 2026 every origin got credentials, so any web site a
+     * signed-in user visited could read their data.)
      */
     public static final void applyCorsHeaders(final HttpServletRequest request, final HttpServletResponse response) {
-        String origin = request.getHeader("Origin");
-        if (origin != null) {
+        final String origin = request.getHeader("Origin");
+        final boolean trusted = origin != null && isAllowedOrigin(origin, request);
+        if (trusted) {
             response.setHeader("Access-Control-Allow-Origin", origin);
+            response.setHeader("Access-Control-Allow-Credentials", "true");
+            response.addHeader("Vary", "Origin");
         }
         else {
             response.setHeader("Access-Control-Allow-Origin", "*");
@@ -77,10 +90,56 @@ public class CorsFilter implements Filter {
         if(null != reqHead && !reqHead.equals("")){
             response.setHeader("Access-Control-Allow-Headers", reqHead);
         }
-        // allow HTTP Basic Authentication
-        response.setHeader("Access-Control-Allow-Credentials", "true");
     }
-    
+
+    /** Whether origin is this server's own origin or listed in cors.allowed.origins. */
+    static boolean isAllowedOrigin(final String origin, final HttpServletRequest request) {
+        final String o = normalizeOrigin(origin);
+        if (o == null) {
+            return false;
+        }
+        try {
+            final org.genepattern.server.config.GpConfig gpConfig = org.genepattern.server.config.ServerConfigurationFactory.instance();
+            final org.genepattern.server.config.GpContext serverContext = org.genepattern.server.config.GpContext.getServerContext();
+            final java.net.URL gpUrl = gpConfig.getGenePatternURL();
+            if (gpUrl != null && o.equals(normalizeOrigin(gpUrl.getProtocol() + "://" + gpUrl.getAuthority()))) {
+                return true;
+            }
+            final org.genepattern.server.config.Value value = gpConfig.getValue(serverContext, PROP_ALLOWED_ORIGINS);
+            if (value != null) {
+                for (final String allowed : value.getValues()) {
+                    if (o.equals(normalizeOrigin(allowed))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        catch (Throwable t) {
+            // no config: only "*" without credentials
+        }
+        return false;
+    }
+
+    /** "scheme://host[:port]" in lower case without a trailing slash, or null if it isn't one. */
+    static String normalizeOrigin(final String origin) {
+        if (origin == null) {
+            return null;
+        }
+        String o = origin.trim().toLowerCase(java.util.Locale.ROOT);
+        while (o.endsWith("/")) {
+            o = o.substring(0, o.length() - 1);
+        }
+        if (!o.matches("https?://[a-z0-9.\\-]+(:[0-9]+)?")) {
+            return null;
+        }
+        if (o.startsWith("https://") && o.endsWith(":443")) {
+            o = o.substring(0, o.length() - 4);
+        }
+        else if (o.startsWith("http://") && o.endsWith(":80")) {
+            o = o.substring(0, o.length() - 3);
+        }
+        return o;
+    }
 
     @Override
     public void init(FilterConfig arg0) throws ServletException {

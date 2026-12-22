@@ -5,6 +5,7 @@
 package org.genepattern.modules;
 
 import java.io.BufferedOutputStream;
+import org.genepattern.server.util.SafePaths;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
@@ -432,6 +433,11 @@ public class ModuleQueryServlet extends HttpServlet {
             return;
         }
         GpContext userContext = GpContext.getContextForUser(username);
+        // the Module Integrator's upload: only for users who may create modules
+        if (!AuthorizationHelper.createModule(username)) {
+            sendError(response, "You don't have permission to create modules.");
+            return;
+        }
 
         RequestContext reqContext = new ServletRequestContext(request);
         if (FileUploadBase.isMultipartContent(reqContext)) {
@@ -446,7 +452,13 @@ public class ModuleQueryServlet extends HttpServlet {
                         // Store in a temp directory until the module is saved
 
                         File fileTempDir = ServerConfigurationFactory.instance().getTemporaryUploadDir(userContext);
-                        File uploadedFile = new File(fileTempDir, i.getName());
+                        // the browser's name may include folders ("C:\\...\\x.txt", "../x.txt"): keep only the file name
+                        final String fileName = SafePaths.baseName(i.getName());
+                        if (fileName == null) {
+                            sendError(response, "Not an allowed file name: " + i.getName());
+                            return;
+                        }
+                        File uploadedFile = new File(fileTempDir, fileName);
 
                         transferUpload(i, uploadedFile);
 

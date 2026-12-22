@@ -4,6 +4,7 @@
 package org.genepattern.server.plugin;
 
 import static org.genepattern.util.GPConstants.COMMAND_LINE;
+import org.genepattern.server.util.SafePaths;
 import static org.genepattern.util.GPConstants.MANIFEST_FILENAME;
 import static org.genepattern.util.GPConstants.PATCH_ERROR_EXIT_VALUE;
 import static org.genepattern.util.GPConstants.PATCH_SUCCESS_EXIT_VALUE;
@@ -456,7 +457,8 @@ public class PluginManagerLegacy {
             if (zipEntryName != null && !zipEntryName.equals(zipEntry.getName())) {
                 continue;
             }
-            final File outFile = new File(patchDirectory, zipEntry.getName());
+            // zip slip: the entry must stay inside patchDirectory
+            final File outFile = SafePaths.resolveUnder(patchDirectory, zipEntry.getName());
             if (zipEntry.isDirectory()) {
                 if (status != null) {
                     status.statusMessage("Creating subdirectory " + outFile.getAbsolutePath());

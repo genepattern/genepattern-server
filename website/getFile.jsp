@@ -12,7 +12,9 @@
                 org.genepattern.server.webapp.jsf.UIBeanHelper,
                 java.io.FileInputStream,
                 java.io.InputStream,
-                java.io.OutputStream" %>
+                java.io.OutputStream,
+                org.genepattern.server.util.SafePaths,
+                org.apache.commons.lang.StringEscapeUtils" %>
 <%--
   ~ Copyright (c) 2003-2022 Regents of the University of California and Broad Institute. All rights reserved.  --%>
 
@@ -29,6 +31,11 @@
         out.println("no such file: " + filename);
         return;
     }
+    // the file must stay inside the folder it is looked up in (module, temp, uploads)
+    if (!SafePaths.isSafeRelativePath(filename)) {
+        ((HttpServletResponse) response).sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return;
+    }
 
     //if the jobNumber is set, it means that this file is being requested
     //    as a link to an input file to the given job
@@ -39,7 +46,7 @@
         try {
             jobNumber = Integer.parseInt(job);
         } catch (NumberFormatException e) {
-            out.println("Invalid job parameter, job=" + job);
+            out.println("Invalid job parameter, job=" + StringEscapeUtils.escapeHtml(job));
         }
     }
 

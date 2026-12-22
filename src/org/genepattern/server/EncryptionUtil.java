@@ -34,7 +34,18 @@ public class EncryptionUtil {
     /**
      * Map a system generated key to a user's encrypted password.
      */
-    private Map<String, byte[]> pipelineUserKeys = new HashMap<String, byte[]>();
+    private Map<String, byte[]> pipelineUserKeys = java.util.Collections.synchronizedMap(new HashMap<String, byte[]>());
+
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    /** Marks a salted PBKDF2 password hash in the 255-byte password column (legacy entries are MD5). */
+    public static final String PBKDF2_PREFIX = "pbkdf2_sha1$";
+    /** PBKDF2 rounds for new hashes; the count is stored with each hash, so it can be raised later. */
+    public static final int PBKDF2_ITERATIONS = 100000;
+    private static final int PBKDF2_SALT_BYTES = 16;
+    private static final int PBKDF2_HASH_BITS = 256;
+    /** At most this many rounds are accepted from a stored hash. */
+    private static final int PBKDF2_MAX_ITERATIONS = 10000000;
 
     private EncryptionUtil() {
     }
@@ -68,14 +79,11 @@ public class EncryptionUtil {
         else {
             key += user.getUserId();
         }
-        key += "." + System.currentTimeMillis();
-        try {
-            byte[] encryptedKey = encrypt(key);
-            key = convertToString(encryptedKey);
-        } 
-        catch (NoSuchAlgorithmException e) {
-            log.error("Warning: unable to encrypt system generated key", e);
-        }
+        // A random key: it was the MD5 of "userId.currentTimeMillis", which anyone who knew roughly
+        // when a pipeline started could guess, and then use to sign in to SOAP as that user.
+        final byte[] random = new byte[32];
+        RANDOM.nextBytes(random);
+        key = toHex(random);
         pipelineUserKeys.put(key, user.getPassword());
         return key;
     }
@@ -148,6 +156,127 @@ public class EncryptionUtil {
 	    encryptedString[i] = digestedString[i];
 	}
 	return encryptedString;
+    }
+
+    /**
+     * Hash a password for storage: salted PBKDF2-HMAC-SHA1 (the strongest PBKDF2 Java 7 has), as the
+     * ASCII text "pbkdf2_sha1$rounds$salt$hash" padded with zeros to 255 bytes. The empty password
+     * (an account created without one) keeps the legacy form so {@link #isEmpty(byte[])} still finds it.
+     */
+    public static byte[] hashPassword(final String clearText) throws NoSuchAlgorithmException {
+        final String password = Strings.nullToEmpty(clearText);
+        if (password.length() == 0) {
+            return encrypt("");
+        }
+        final byte[] salt = new byte[PBKDF2_SALT_BYTES];
+        RANDOM.nextBytes(salt);
+        final byte[] hash = pbkdf2(password, salt, PBKDF2_ITERATIONS);
+        final String text = PBKDF2_PREFIX + PBKDF2_ITERATIONS + "$"
+                + javax.xml.bind.DatatypeConverter.printBase64Binary(salt) + "$"
+                + javax.xml.bind.DatatypeConverter.printBase64Binary(hash);
+        final byte[] stored = new byte[255];
+        Arrays.fill(stored, (byte) 0);
+        final byte[] ascii = toAscii(text);
+        System.arraycopy(ascii, 0, stored, 0, ascii.length);
+        return stored;
+    }
+
+    /** Does the password match the stored hash, PBKDF2 or legacy MD5? Compared in constant time. */
+    public static boolean verifyPassword(final String clearText, final byte[] stored) throws NoSuchAlgorithmException {
+        if (stored == null) {
+            return false;
+        }
+        final String text = pbkdf2Text(stored);
+        if (text == null) {
+            return MessageDigest.isEqual(encrypt(clearText), stored);
+        }
+        final String[] parts = text.substring(PBKDF2_PREFIX.length()).split("\\$");
+        if (parts.length != 3) {
+            return false;
+        }
+        try {
+            final int iterations = Integer.parseInt(parts[0]);
+            if (iterations < 1 || iterations > PBKDF2_MAX_ITERATIONS) {
+                return false;
+            }
+            final byte[] salt = javax.xml.bind.DatatypeConverter.parseBase64Binary(parts[1]);
+            final byte[] expected = javax.xml.bind.DatatypeConverter.parseBase64Binary(parts[2]);
+            if (salt.length == 0 || expected.length == 0) {
+                return false;
+            }
+            return MessageDigest.isEqual(pbkdf2(Strings.nullToEmpty(clearText), salt, iterations), expected);
+        }
+        catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** Is the stored hash a legacy (unsalted MD5) one, or PBKDF2 with fewer rounds than now used? */
+    public static boolean needsRehash(final byte[] stored) {
+        if (stored == null || isEmpty(stored)) {
+            return false;
+        }
+        final String text = pbkdf2Text(stored);
+        if (text == null) {
+            return true;
+        }
+        final String[] parts = text.substring(PBKDF2_PREFIX.length()).split("\\$");
+        try {
+            return parts.length != 3 || Integer.parseInt(parts[0]) < PBKDF2_ITERATIONS;
+        }
+        catch (NumberFormatException e) {
+            return true;
+        }
+    }
+
+    /** The "pbkdf2_sha1$..." text of a stored hash, or null if it isn't one. */
+    private static String pbkdf2Text(final byte[] stored) {
+        final byte[] prefix = toAscii(PBKDF2_PREFIX);
+        if (stored.length < prefix.length) {
+            return null;
+        }
+        for (int i = 0; i < prefix.length; i++) {
+            if (stored[i] != prefix[i]) {
+                return null;
+            }
+        }
+        int end = 0;
+        while (end < stored.length && stored[end] != 0) {
+            end++;
+        }
+        try {
+            return new String(stored, 0, end, "US-ASCII");
+        }
+        catch (UnsupportedEncodingException e) {
+            return null;
+        }
+    }
+
+    private static byte[] pbkdf2(final String password, final byte[] salt, final int iterations) throws NoSuchAlgorithmException {
+        try {
+            final javax.crypto.SecretKeyFactory f = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1");
+            return f.generateSecret(new javax.crypto.spec.PBEKeySpec(password.toCharArray(), salt, iterations, PBKDF2_HASH_BITS)).getEncoded();
+        }
+        catch (java.security.spec.InvalidKeySpecException e) {
+            throw new NoSuchAlgorithmException(e);
+        }
+    }
+
+    private static byte[] toAscii(final String s) {
+        try {
+            return s.getBytes("US-ASCII");
+        }
+        catch (UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String toHex(final byte[] bytes) {
+        final StringBuilder b = new StringBuilder(bytes.length * 2);
+        for (final byte x : bytes) {
+            b.append(Character.forDigit((x >> 4) & 0xf, 16)).append(Character.forDigit(x & 0xf, 16));
+        }
+        return b.toString();
     }
 
     public static EncryptionUtil getInstance() {

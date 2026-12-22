@@ -26,7 +26,7 @@
     <body>
         <jsp:include page="navbar.jsp" />
         <br />
-        <%= message %>
+        <%= org.genepattern.server.webapp.HtmlSafe.html(message) %>
         <br />
         <jsp:include page="footer.jsp" />
     </body>

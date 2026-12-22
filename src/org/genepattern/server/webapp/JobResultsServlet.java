@@ -5,6 +5,7 @@
 package org.genepattern.server.webapp;
 
 import java.io.BufferedInputStream;
+import org.genepattern.server.util.SafePaths;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -658,7 +659,8 @@ public class JobResultsServlet extends HttpServlet implements Servlet {
         }
         
         String redirect = request.getParameter("redirect");
-        if (redirect != null) {
+        // only a page of this web app
+        if (redirect != null && org.genepattern.server.webapp.rest.api.v1.oauth.okta.ReturnAddress.isSafe(redirect, request.getContextPath())) {
             response.sendRedirect(redirect);
         }
         else {
@@ -695,6 +697,22 @@ public class JobResultsServlet extends HttpServlet implements Servlet {
         }
         String jobNumberStr = jobFileName.substring(0, idx);
         String filename = jobFileName.substring(idx+1);
+        // the file must be in a job the user can read, and stay inside that job's folder
+        if (!jobNumberStr.matches("[0-9]+") || !SafePaths.isSafeRelativePath(filename)) {
+            response.setHeader("X-genepattern-saveFileException", "Error saving file, invalid parameter, jobFileName="+jobFileName);
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        try {
+            final boolean isAdmin = AuthorizationHelper.adminJobs(currentUserId);
+            if (!new PermissionsHelper(isAdmin, currentUserId, Integer.parseInt(jobNumberStr)).canReadJob()) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+        }
+        finally {
+            HibernateUtil.closeCurrentSession();
+        }
         File in = new File(GenePatternAnalysisTask.getJobDir(jobNumberStr), filename);
         if (!in.exists()) {
             response.setHeader("X-genepattern-saveFileException", "File " + filename + " does not exist.");

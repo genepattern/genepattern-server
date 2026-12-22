@@ -97,10 +97,10 @@ public class ServerFilePath extends GpFilePath {
 
         final Value value = ServerConfigurationFactory.instance().getValue(userContext, "server.browse.file.system.root");
         if (value == null) {
-            //Note: by default, all files on the server's file system are readable
-            //final String DEFAULT_ROOT = "/";            
-            //value = new CommandProperties.Value(DEFAULT_ROOT);
-            return true;
+            // No server.browse.file.system.root: no server files are readable by regular users.
+            // (Before Dec 2026 every file on the server was, once allow.input.file.paths was true.)
+            // Set server.browse.file.system.root to the folders users may read.
+            return false;
         }
         
         final File theFile = getServerFile();

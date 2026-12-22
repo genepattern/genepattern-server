@@ -4,6 +4,7 @@
 package org.genepattern.server.dm.jobresult;
 
 import java.io.File;
+import org.genepattern.server.util.SafePaths;
 import java.net.URI;
 import java.net.URISyntaxException;
 
@@ -113,6 +114,11 @@ public class JobResultFile extends GpFilePath {
         if (relativeFile.isAbsolute()) {
             throw new IllegalArgumentException("file must be a relative path");
         }
+        // the job id is a number, and the file must stay inside the job's folder
+        if (jobId == null || !jobId.matches("[0-9]*")) {
+            throw new SafePaths.UnsafePathException("invalid job id: " + jobId);
+        }
+        SafePaths.checkRelativePath(relativeFile.getPath());
         this.jobId = jobId;
         this.relativeFile = relativeFile;
         this.isWorkingDir = relativeFile.getName().equals("") || relativeFile.getName().equals(".");

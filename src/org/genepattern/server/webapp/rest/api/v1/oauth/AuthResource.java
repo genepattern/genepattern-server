@@ -392,8 +392,8 @@ public class AuthResource {
         String status = bean.resetPassword();
 
         // Parse the status and set a message for the user
-        if ("success".equals(status)) message = "A new password has been emailed to you.";
-        else message = "Unable to locate user. Password not reset.";
+        if ("success".equals(status)) message = ForgotPasswordBean.GENERIC_MESSAGE;
+        else message = "Unable to send email. Contact the GenePattern server administrator for help.";
 
         // Create the JSON object to return
         JSONObject object = new JSONObject();
@@ -422,6 +422,11 @@ public class AuthResource {
         if (OktaAuthentication.isActive()) {
             log.info("OAuth2 register refused: accounts are created by signing in with Okta");
             OAuthResponse res = OAuthASResponse.errorResponse(HttpServletResponse.SC_FORBIDDEN).error(OAuthProblemException.error(OktaAuthentication.NO_SELF_REGISTRATION)).buildJSONMessage();
+            return Response.status(res.getResponseStatus()).entity(res.getBody()).build();
+        }
+        if (!ServerConfigurationFactory.instance().isCreateAccountAllowed(GpContext.getServerContext())) {
+            log.info("OAuth2 register refused: create.account.allowed is false");
+            OAuthResponse res = OAuthASResponse.errorResponse(HttpServletResponse.SC_FORBIDDEN).error(OAuthProblemException.error("new accounts are not allowed on this server")).buildJSONMessage();
             return Response.status(res.getResponseStatus()).entity(res.getBody()).build();
         }
         JSONHttpServletRequestWrapper request2 = new JSONHttpServletRequestWrapper(request);
