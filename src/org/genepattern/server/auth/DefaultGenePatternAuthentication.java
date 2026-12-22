@@ -41,6 +41,11 @@ public class DefaultGenePatternAuthentication implements IAuthenticationPlugin {
     }
 
     public String authenticate(HttpServletRequest request, HttpServletResponse response) throws AuthenticationException {
+        if (passwordInQueryString(request.getQueryString())
+                && !org.genepattern.server.webapp.LoginManager.credentialsInUrlAllowed()) {
+            throw new AuthenticationException(AuthenticationException.Type.INVALID_CREDENTIALS,
+                    "Send the password in a POST body or an Authorization header, not in the URL");
+        }
         String gp_username = request.getParameter("username");
         String passwordString = request.getParameter("password");
         if (passwordString == null) {
@@ -61,6 +66,27 @@ public class DefaultGenePatternAuthentication implements IAuthenticationPlugin {
             return gp_username;
         }
         return null;
+    }
+
+    /** Whether a URL query string has a password parameter (password or loginForm:password). */
+    static boolean passwordInQueryString(final String queryString) {
+        if (queryString == null) {
+            return false;
+        }
+        for (final String pair : queryString.split("&")) {
+            final int eq = pair.indexOf('=');
+            String name = eq >= 0 ? pair.substring(0, eq) : pair;
+            try {
+                name = java.net.URLDecoder.decode(name, "UTF-8");
+            }
+            catch (Exception e) {
+                // keep the raw name
+            }
+            if (name.equals("password") || name.equals("loginForm:password")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean authenticate(String username, byte[] password) throws AuthenticationException {

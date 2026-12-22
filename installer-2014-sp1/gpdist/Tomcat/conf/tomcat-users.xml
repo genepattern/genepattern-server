@@ -1,8 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
+<!-- No users: GenePattern doesn't use Tomcat's own accounts, and the manager and admin
+     applications aren't installed. (The sample users with password "tomcat" were removed.) -->
 <tomcat-users>
-  <role rolename="tomcat"/>
-  <role rolename="role1"/>
-  <user username="tomcat" password="tomcat" roles="tomcat"/>
-  <user username="both" password="tomcat" roles="tomcat,role1"/>
-  <user username="role1" password="tomcat" roles="role1"/>
 </tomcat-users>

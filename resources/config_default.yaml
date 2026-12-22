@@ -42,6 +42,22 @@ default.properties:
     #   create.account.allowed: true
    
     ##############################################################
+    # "origin.check.enabled"
+    #   Refuse POST, PUT, DELETE and PATCH requests sent from another site's page (CSRF).
+    #   Same-site pages, sites listed in cors.allowed.origins, API clients that send no Origin
+    #   or Referer, and requests with an Authorization header are not affected.
+    # Default:
+    #   origin.check.enabled: true
+
+    ##############################################################
+    # "auth.credentials.in.url.allowed"
+    #   Accept a password (?password=) or an access token (?access_token=) in the URL. Only for
+    #   old clients that can't send a POST body or an Authorization header: URLs end up in
+    #   logs, browser history and Referer headers.
+    # Default:
+    #   auth.credentials.in.url.allowed: false
+
+    ##############################################################
     # "anonymouse.users.allowed"
     #   Allow people to use the server anonymously.  Accounts called Anonymous_### 
     #   will be automatically created for them to use without registering

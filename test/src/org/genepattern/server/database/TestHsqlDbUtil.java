@@ -31,7 +31,7 @@ public class TestHsqlDbUtil {
     private Value defaultValue;
     private Value defaultValues;
     private String[] defaultExpected=new String[] {
-            "-port", "9001", "-database.0", "file:"+resourcesDir+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true"};
+            "-port", "9001", "-database.0", "file:"+resourcesDir+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true", "-address", "127.0.0.1"};
     
     @Before
     public void setUp() {
@@ -72,7 +72,7 @@ public class TestHsqlDbUtil {
 
         String[] actual=HsqlDbUtil.initHsqlArgs(gpConfig, gpContext);
         String[] expected=new String[] {
-            "-port", "9005", "-database.0", "file:"+resourcesDir+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true"};
+            "-port", "9005", "-database.0", "file:"+resourcesDir+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true", "-address", "127.0.0.1"};
         assertThat(actual, is(expected));
     }
 
@@ -89,7 +89,7 @@ public class TestHsqlDbUtil {
 
         String[] actual=HsqlDbUtil.initHsqlArgs(gpConfig, gpContext);
         String[] expected=new String[] {
-            "-port", "9001", "-database.0", "file:"+customResourcesDir+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true"};
+            "-port", "9001", "-database.0", "file:"+customResourcesDir+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true", "-address", "127.0.0.1"};
         assertThat(actual, is(expected));
     }
 
@@ -124,7 +124,7 @@ public class TestHsqlDbUtil {
         .build();
 
         String[] expected=new String[] {
-                "-port", "9001", "-database.0", "file:"+resourcesDir.getPath()+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true"};
+                "-port", "9001", "-database.0", "file:"+resourcesDir.getPath()+"/GenePatternDB", "-dbname.0", "xdb", "-no_system_exit", "true", "-address", "127.0.0.1"};
         String[] actual=HsqlDbUtil.initHsqlArgs(gpConfig, gpContext);
         assertThat(actual, is(expected));
     }
@@ -142,4 +142,16 @@ public class TestHsqlDbUtil {
         HsqlDbUtil.initHsqlArgs(gpConfig, gpContext);
     }
 
+
+    /** An '-address' set in HSQL.args is kept, and not added a second time. */
+    @Test
+    public void initHsqlArgs_customAddress() throws DbException {
+        gpConfig=mock(GpConfig.class);
+        when(gpConfig.getResourcesDir()).thenReturn(resourcesDir);
+        when(gpConfig.getValue(gpContext, "HSQL.args")).thenReturn(
+                new Value("-port 9001 -database.0 file:../resources/GenePatternDB -dbname.0 xdb -address 0.0.0.0"));
+        String[] actual=HsqlDbUtil.initHsqlArgs(gpConfig, gpContext);
+        assertThat(actual, is(new String[] {
+            "-port", "9001", "-database.0", "file:"+resourcesDir+"/GenePatternDB", "-dbname.0", "xdb", "-address", "0.0.0.0", "-no_system_exit", "true"}));
+    }
 }

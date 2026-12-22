@@ -30,8 +30,9 @@ public class ResetPasswordBean {
             if (t != null) {
                 token = t;
             }
-            // keep the token out of the Referer header sent for the page's scripts, styles and links
-            UIBeanHelper.getResponse().setHeader("Referrer-Policy", "no-referrer");
+            // keep the token out of the Referer header sent to other sites. Not "no-referrer": with it,
+            // browsers send "Origin: null" on the form post, and OriginCheckFilter refuses that.
+            UIBeanHelper.getResponse().setHeader("Referrer-Policy", "same-origin");
         }
         catch (Throwable t) {
             // not in a JSF request

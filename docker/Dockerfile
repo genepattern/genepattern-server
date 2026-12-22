@@ -47,10 +47,15 @@ COPY ./* /gpinstall/
 
 # installer is passed in, set defaults for gpserver user
 ARG GP_INSTALLER
+# optional: the installer's sha256 (sha256sum GPserver.bin); the build stops if it doesn't match
+ARG GP_INSTALLER_SHA256=
 
-RUN    cd /gpinstall  && \
+# curl checks the server's certificate (wget --no-check-certificate did not)
+RUN    set -eu; cd /gpinstall  && \
     echo getting installer from $GP_INSTALLER && \
-    wget -q --no-check-certificate --header='Accept:application/octet-stream'  $GP_INSTALLER -O GPserver.bin && \
+    curl -fsSL -H 'Accept: application/octet-stream' -o GPserver.bin "$GP_INSTALLER" && \
+    if [ -n "$GP_INSTALLER_SHA256" ]; then echo "$GP_INSTALLER_SHA256  GPserver.bin" | sha256sum -c -; fi && \
+    sha256sum GPserver.bin && \
     ls -alrt && \
     chmod a+rwx GPserver.bin 
 
@@ -58,7 +63,10 @@ RUN  cd /gpinstall && \
      PATH=$PATH:/gpinstall && \
     ./GPserver.bin -f ./install-gp.properties
 
-RUN chmod -R a+rwx /opt/genepattern
+# Job containers may run as other users and write job results, so the data folders stay open to
+# all, but the server's own code and settings (Tomcat: webapps/gp, conf) are writable only by root,
+# so nothing a job runs can replace a page or a jar.
+RUN chmod -R a+rwx /opt/genepattern && chmod -R go-w /opt/genepattern/Tomcat
 RUN cp /gpinstall/config_custom.yaml /opt/genepattern/resources/config_custom.yaml
 
 RUN mv /usr/bin/python /usr/bin/python2 &&  \

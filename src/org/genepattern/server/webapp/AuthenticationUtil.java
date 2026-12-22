@@ -109,7 +109,11 @@ public class AuthenticationUtil {
          */
         if (!authenticated && oauth2) {
             try {
-                OAuthAccessResourceRequest oauthRequest = new OAuthAccessResourceRequest(req, ParameterStyle.HEADER, ParameterStyle.QUERY);
+                // The token goes in the Authorization header. In the URL (?access_token=) only when
+                // auth.credentials.in.url.allowed is set, for old clients.
+                OAuthAccessResourceRequest oauthRequest = LoginManager.credentialsInUrlAllowed()
+                        ? new OAuthAccessResourceRequest(req, ParameterStyle.HEADER, ParameterStyle.QUERY)
+                        : new OAuthAccessResourceRequest(req, ParameterStyle.HEADER);
                 String accessToken = oauthRequest.getAccessToken();
 
                 if (OAuthManager.instance().isTokenValid(accessToken)) {

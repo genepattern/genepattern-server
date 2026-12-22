@@ -5,6 +5,9 @@ package org.genepattern.server.webapp;
 
 import java.io.IOException;
 import java.util.Date;
+import java.util.Enumeration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import javax.faces.context.FacesContext;
@@ -151,11 +154,58 @@ public class LoginManager {
     }
     
     
+    /** Config setting: accept passwords and access tokens in URL query strings (old clients only). */
+    public static final String PROP_CREDENTIALS_IN_URL_ALLOWED = "auth.credentials.in.url.allowed";
+
+    /**
+     * Whether a password or access token may come in the URL's query string. Off by default: URLs
+     * end up in proxy and server logs, browser history and Referer headers.
+     */
+    public static boolean credentialsInUrlAllowed() {
+        try {
+            final GpConfig gpConfig = ServerConfigurationFactory.instance();
+            return gpConfig.getGPBooleanProperty(GpContext.getServerContext(), PROP_CREDENTIALS_IN_URL_ALLOWED, false);
+        }
+        catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * At sign-out: end the GenePatternAccess token of the user signing out, so a copy of the cookie
+     * no longer works, and tell the browser to drop the cookie.
+     */
+    void revokeAccessCookie(final HttpServletRequest request, final HttpServletResponse response, final String userid) {
+        final Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return;
+        }
+        for (final Cookie c : cookies) {
+            if (!"GenePatternAccess".equals(c.getName()) || c.getValue() == null) {
+                continue;
+            }
+            final String owner = OAuthManager.instance().getUsernameFromToken(c.getValue());
+            if (owner != null && owner.equals(userid)) {
+                OAuthManager.instance().invalidateToken(c.getValue());
+            }
+            final Cookie expired = new Cookie("GenePatternAccess", "");
+            expired.setPath("/");
+            expired.setMaxAge(0);
+            response.addCookie(expired);
+        }
+    }
+
     public void addUserIdToSession(HttpServletRequest request, String gp_username) {
         HttpSession session = request.getSession();
         if (session == null) {
             log.error("LoginManager: unable to addUserIdToSession, session is null.");
             return;
+        }
+        // Signing in to a session that existed before (and wasn't this user's) gets a new session
+        // id, so an id someone else planted or saw before sign-in (session fixation) is worthless.
+        final Object previousUser = session.getAttribute(GPConstants.USERID);
+        if (!session.isNew() && (previousUser == null || !previousUser.equals(gp_username))) {
+            session = renewSession(request, session);
         }
         session.setAttribute(GPConstants.USERID, gp_username);
         //TODO: replace all references to 'userID' with 'userid'
@@ -177,6 +227,33 @@ public class LoginManager {
         session.setMaxInactiveInterval(maxInactiveInterval);
 
         logUserLogin(gp_username, request);
+    }
+
+    /**
+     * Replace the session with a new one (new id), keeping its attributes and timeout.
+     */
+    static HttpSession renewSession(final HttpServletRequest request, final HttpSession old) {
+        final Map<String,Object> attributes = new LinkedHashMap<String,Object>();
+        final int maxInactiveInterval;
+        try {
+            maxInactiveInterval = old.getMaxInactiveInterval();
+            final Enumeration<?> names = old.getAttributeNames();
+            while (names.hasMoreElements()) {
+                final String name = (String) names.nextElement();
+                attributes.put(name, old.getAttribute(name));
+            }
+            old.invalidate();
+        }
+        catch (IllegalStateException e) {
+            // already invalid
+            return request.getSession(true);
+        }
+        final HttpSession fresh = request.getSession(true);
+        for (final Map.Entry<String,Object> entry : attributes.entrySet()) {
+            fresh.setAttribute(entry.getKey(), entry.getValue());
+        }
+        fresh.setMaxInactiveInterval(maxInactiveInterval);
+        return fresh;
     }
 
     /**
@@ -233,6 +310,7 @@ public class LoginManager {
         String userid = getUserIdFromSession(request);
         log.debug("logging out, userid="+userid);
         UserAccountManager.instance().getAuthentication().logout(userid, request, response);
+        revokeAccessCookie(request, response, userid);
 
         HttpSession session = request.getSession();
        

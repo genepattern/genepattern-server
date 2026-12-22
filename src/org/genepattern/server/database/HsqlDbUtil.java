@@ -122,15 +122,21 @@ public class HsqlDbUtil {
     }
 
     protected static List<String> appendIfNecessary(final List<String> argsList) {
+        List<String> updatedArgs=new ArrayList<String>(argsList);
         //prevent HSQLDB from calling System.exit when errors occur,
         //    which is the default behavior when starting the DB using Server.main
-        if (!argsList.contains("-no_system_exit")) {
-            List<String> updatedArgs=new ArrayList<String>(argsList);
+        if (!updatedArgs.contains("-no_system_exit")) {
             updatedArgs.add("-no_system_exit");
             updatedArgs.add("true");
-            return updatedArgs;
         }
-        return argsList;
+        //listen on the loopback interface only: GenePattern connects to 127.0.0.1, and the 'sa'
+        //    account has no password, so the port must not be reachable from other machines.
+        //    To listen elsewhere, set '-address' in HSQL.args.
+        if (!updatedArgs.contains("-address")) {
+            updatedArgs.add("-address");
+            updatedArgs.add("127.0.0.1");
+        }
+        return updatedArgs;
     }
     
     protected static String[] tokenizeHsqlArgs(final String hsqlArgs) {
