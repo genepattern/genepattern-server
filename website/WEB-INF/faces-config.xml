@@ -123,6 +123,11 @@
   <managed-bean-scope>request</managed-bean-scope>
  </managed-bean>
  <managed-bean>
+  <managed-bean-name>resetPasswordBean</managed-bean-name>
+  <managed-bean-class>org.genepattern.server.webapp.jsf.ResetPasswordBean</managed-bean-class>
+  <managed-bean-scope>request</managed-bean-scope>
+ </managed-bean>
+ <managed-bean>
   <managed-bean-name>runTaskBean</managed-bean-name>
   <managed-bean-class>org.genepattern.server.webapp.jsf.RunTaskBean</managed-bean-class>
   <managed-bean-scope>request</managed-bean-scope>
@@ -392,6 +397,13 @@
   <navigation-case>
    <from-outcome>cancel</from-outcome>
    <to-view-id>/pages/accountInfo.xhtml</to-view-id>
+  </navigation-case>
+ </navigation-rule>
+ <navigation-rule>
+  <from-view-id>/pages/resetPassword.xhtml</from-view-id>
+  <navigation-case>
+   <from-outcome>success</from-outcome>
+   <to-view-id>/pages/login.xhtml</to-view-id>
   </navigation-case>
  </navigation-rule>
  <navigation-rule>

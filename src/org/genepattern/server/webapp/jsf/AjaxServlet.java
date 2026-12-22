@@ -28,6 +28,23 @@ import org.genepattern.server.util.EmailNotificationManager;
 public class AjaxServlet extends HttpServlet implements Servlet {
     private static final Logger log = Logger.getLogger(AjaxServlet.class);
 
+    /**
+     * The JSF expressions GenePattern's own pages send (index.xhtml, moduleChooser.js,
+     * installTasks.xhtml, installSuites.xhtml). Any other expression is refused: evaluating an
+     * expression from the request let any user call any bean method.
+     */
+    static final java.util.Set<String> ALLOWED_EXPRESSIONS = java.util.Collections.unmodifiableSet(new java.util.HashSet<String>(java.util.Arrays.asList(
+            "moduleChooserState.updateChooserMode",
+            "moduleChooserState.updatePanelState",
+            "runTaskBean.updateShowParameterDescriptions",
+            "jobsBean.taskCode",
+            "suiteInstallBean.installedSuiteString",
+            "taskInstallBean.installedTaskString")));
+
+    static boolean isAllowedExpression(final String elExpression) {
+        return elExpression != null && ALLOWED_EXPRESSIONS.contains(elExpression.trim());
+    }
+
     public AjaxServlet() {
 	super();
     }
@@ -65,6 +82,12 @@ public class AjaxServlet extends HttpServlet implements Servlet {
     protected void executeMethod(String elExpression, HttpServletRequest request, HttpServletResponse response)
 	    throws IOException {
 
+	if (!isAllowedExpression(elExpression)) {
+	    log.warn("AjaxServlet: refused expression from " + request.getRemoteAddr());
+	    response.sendError(HttpServletResponse.SC_FORBIDDEN);
+	    return;
+	}
+	elExpression = elExpression.trim();
 	LifecycleFactory lcFactory = (LifecycleFactory) FactoryFinder.getFactory(FactoryFinder.LIFECYCLE_FACTORY);
 	Lifecycle lifecycle = lcFactory.getLifecycle(LifecycleFactory.DEFAULT_LIFECYCLE);
 
@@ -74,7 +97,9 @@ public class AjaxServlet extends HttpServlet implements Servlet {
 	elExpression = "#{" + elExpression + "}";
 	Object value = fc.getApplication().createValueBinding(elExpression).getValue(fc);
 
-	response.setContentType("text/html");
+	// plain text: the pages read the response as text, and some values contain user input
+	response.setContentType("text/plain; charset=UTF-8");
+	response.setHeader("X-Content-Type-Options", "nosniff");
 	response.setHeader("Cache-Control", "no-cache");
 	if (value != null) {
 	    response.getWriter().write(value.toString());
@@ -94,20 +119,26 @@ public class AjaxServlet extends HttpServlet implements Servlet {
 	String cmd = ((String[]) parameterMap.get("cmd"))[0];
 	String value = ""; // nothing to return
 
-	if ("notifyEmailJobCompletion".equalsIgnoreCase(cmd)) {
-	    // setup for polling, put any return into value
-	    String jobID = ((String[]) parameterMap.get("jobID"))[0];
-	    String userID = ((String[]) parameterMap.get("userID"))[0];
-	    String userEmail = ((String[]) parameterMap.get("userEmail"))[0];
-	    EmailNotificationManager.getInstance().addWaitingUser(userEmail, userID, jobID);
-	} else if ("cancelEmailJobCompletion".equalsIgnoreCase(cmd)) {
-	    String jobID = ((String[]) parameterMap.get("jobID"))[0];
-	    String userID = ((String[]) parameterMap.get("userID"))[0];
-	    String userEmail = ((String[]) parameterMap.get("userEmail"))[0];
-	    EmailNotificationManager.getInstance().removeWaitingUser(userEmail, userID, jobID);
+	if ("notifyEmailJobCompletion".equalsIgnoreCase(cmd) || "cancelEmailJobCompletion".equalsIgnoreCase(cmd)) {
+	    // the signed-in user, for a job they can read (not a user id or job taken from the request)
+	    final String userID = (String) request.getSession().getAttribute(org.genepattern.util.GPConstants.USERID);
+	    final String[] jobIDs = (String[]) parameterMap.get("jobID");
+	    final String[] emails = (String[]) parameterMap.get("userEmail");
+	    final String jobID = jobIDs == null ? null : jobIDs[0];
+	    final String userEmail = emails == null ? null : emails[0];
+	    if (userID == null || jobID == null || !jobID.matches("[0-9]+") || !canReadJob(userID, Integer.parseInt(jobID))) {
+		response.sendError(HttpServletResponse.SC_FORBIDDEN);
+		return;
+	    }
+	    if ("notifyEmailJobCompletion".equalsIgnoreCase(cmd)) {
+		EmailNotificationManager.getInstance().addWaitingUser(userEmail, userID, jobID);
+	    }
+	    else {
+		EmailNotificationManager.getInstance().removeWaitingUser(userEmail, userID, jobID);
+	    }
 	}
 
-	response.setContentType("text/html");
+	response.setContentType("text/plain; charset=UTF-8");
 	response.setHeader("Cache-Control", "no-cache");
 	if (value != null) {
 	    response.getWriter().write(value);
@@ -116,4 +147,18 @@ public class AjaxServlet extends HttpServlet implements Servlet {
 	response.getWriter().close();
     }
 
+
+    private static boolean canReadJob(final String userId, final int jobNumber) {
+	try {
+	    final boolean isAdmin = AuthorizationHelper.adminJobs(userId);
+	    return new org.genepattern.server.PermissionsHelper(isAdmin, userId, jobNumber).canReadJob();
+	}
+	catch (Throwable t) {
+	    log.error("Error checking job permission", t);
+	    return false;
+	}
+	finally {
+	    org.genepattern.server.database.HibernateUtil.closeCurrentSession();
+	}
+    }
 }

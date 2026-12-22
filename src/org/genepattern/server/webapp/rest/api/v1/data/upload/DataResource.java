@@ -4,6 +4,7 @@
 package org.genepattern.server.webapp.rest.api.v1.data.upload;
 
 import java.io.File;
+import org.genepattern.server.util.SafePaths;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -336,6 +337,9 @@ public class DataResource {
             else if (from.startsWith("/jobResults")) {
                 String fromFileString = extractJobResultsPath(from);
                 fromPath = GpFileObjFactory.getRequestedGpFileObj(gpConfig, "/jobResults", fromFileString);
+                if (!fromPath.canRead(userContext.isAdmin(), userContext)) {
+                    return Response.status(Status.FORBIDDEN).entity("You can't read " + from).build();
+                }
             }
             else {
                 return Response.status(500).entity("Copy not implemented for this source file type: " + from).build();
@@ -507,6 +511,9 @@ public class DataResource {
             final GpConfig gpConfig=ServerConfigurationFactory.instance();
             final GpContext userContext=Util.getUserContext(request);
             if (path.startsWith("/users")) { // If this is a user upload
+                if (!SafePaths.isSafeFileName(name)) {
+                    return Response.status(Status.BAD_REQUEST).entity("Not an allowed file name: " + name).build();
+                }
                 final File uploadFilePath=extractUsersPath(userContext, path);
                 final GpFilePath fileToRename = GpFileObjFactory.getUserUploadFile(gpConfig, userContext, uploadFilePath);
 
@@ -570,6 +577,10 @@ public class DataResource {
             else if (from.startsWith("/jobResults")) {
                 String fromFileString = extractJobResultsPath(from);
                 fromPath = GpFileObjFactory.getRequestedGpFileObj(gpConfig, "/jobResults", fromFileString);
+                // moving takes the file out of the job: only the job's owner (or an admin) may
+                if (!canWriteJobFile(userContext, fromPath)) {
+                    return Response.status(Status.FORBIDDEN).entity("You can't move files out of " + from).build();
+                }
             }
             else {
                 return Response.status(500).entity("Move not implemented for this source file type: " + from).build();
@@ -742,6 +753,27 @@ public class DataResource {
      * @param path
      * @return
      */
+    /** Whether the user may change the job that this job result file belongs to (owner or admin). */
+    private static boolean canWriteJobFile(final GpContext userContext, final GpFilePath jobResultFile) {
+        if (userContext.isAdmin()) {
+            return true;
+        }
+        if (!(jobResultFile instanceof JobResultFile)) {
+            return false;
+        }
+        try {
+            final int jobNumber = Integer.parseInt(((JobResultFile) jobResultFile).getJobId());
+            return new PermissionsHelper(false, userContext.getUserId(), jobNumber).canWriteJob();
+        }
+        catch (Throwable t) {
+            log.error("Error checking write permission for userId="+userContext.getUserId()+", file="+jobResultFile.getRelativeUri(), t);
+            return false;
+        }
+        finally {
+            HibernateUtil.closeCurrentSession();
+        }
+    }
+
     private String extractJobResultsPath(String path) {
         final String pathInfo = "/jobResults";
         return path.substring(pathInfo.length());
@@ -914,7 +946,14 @@ public class DataResource {
             throw new WebApplicationException(
                     Response.status(Response.Status.NOT_FOUND).entity("Job directory not found").build());
         }
-        File absJobResultFile = new File(expectedJobDir, filename);
+        final File absJobResultFile;
+        try {
+            absJobResultFile = SafePaths.resolveUnder(expectedJobDir, filename);
+        }
+        catch (IllegalArgumentException e) {
+            throw new WebApplicationException(
+                    Response.status(Response.Status.BAD_REQUEST).entity(e.getMessage()).build());
+        }
         File relJobResultFile = new File(filename);
         GpFilePath gpResultFilePath=null;
         try {

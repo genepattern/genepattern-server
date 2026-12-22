@@ -111,7 +111,7 @@ public class ModuleRepository {
 
             is = conn.getInputStream();
 
-            doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+            doc = org.genepattern.server.util.SafeXml.newDocumentBuilderFactory().newDocumentBuilder().parse(
                     new InputSource(new InputStreamReader(is)));
         }
         catch (FileNotFoundException e) {

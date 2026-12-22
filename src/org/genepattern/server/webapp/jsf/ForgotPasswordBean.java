@@ -4,13 +4,11 @@
 
 package org.genepattern.server.webapp.jsf;
 
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.apache.commons.lang.RandomStringUtils;
 import org.apache.log4j.Logger;
-import org.genepattern.server.EncryptionUtil;
+import org.genepattern.server.auth.PasswordResetTokens;
 import org.genepattern.server.config.GpConfig;
 import org.genepattern.server.config.GpContext;
 import org.genepattern.server.config.ServerConfigurationFactory;
@@ -70,6 +68,15 @@ public class ForgotPasswordBean {
         return result;
     }
 
+    /** What the page and REST API say whether or not the account exists, so neither reveals which accounts do. */
+    public static final String GENERIC_MESSAGE =
+            "If that account exists and has an email address, a link to set a new password has been sent to it. The link works once, for one hour.";
+
+    /**
+     * Email the user a single-use link for setting a new password. The password itself is not
+     * changed here: it used to be reset to a random 8-digit number at once, so anyone could lock any
+     * user out by typing their name.
+     */
     private String resetPasswordDefault() {
         UserDAO userDao = new UserDAO(HibernateUtil.instance());
         User user = userDao.findById(username);
@@ -80,62 +87,58 @@ public class ForgotPasswordBean {
                 user = usersForEmail.get(0);
             } else if  (usersForEmail.size() > 1) {
                ArrayList<String> usernames = new ArrayList<String>(usersForEmail.size()); 
-              
-               int i=0;
                for (User aUser: usersForEmail) {
-                  
                    usernames.add(aUser.getUserId());
                }
                try {
                    sendCantResetPasswordSelectOneUsername(username, usernames);
-                   setInfoIfJSF("An email has been sent to " + username + ".");
-                   return "success";
                }
                catch (Exception e) {
-                   log.error(e);
-                   setErrorIfJSF("Unable to send email to '"+username+"': " + e.getLocalizedMessage() + ". " +
-                           "Contact the GenePattern server administrator for help.");
-                   return "failure";
+                   log.error("Couldn't send the list of usernames to '" + username + "'", e);
                }
+               setInfoIfJSF(GENERIC_MESSAGE);
+               return "success";
             }
         }
         
-        
         if (user == null) {
-            setErrorIfJSF("User not registered: " + username);
-            return "failure";
+            log.info("Password reset asked for an unknown user or email");
+            setInfoIfJSF(GENERIC_MESSAGE);
+            return "success";
         }
         final String email = user.getEmail();
         if (email == null || email.length() == 0) {
-            setErrorIfJSF("No email address for username: " + username);
-            return "failure";
+            log.info("Password reset asked for user '" + user.getUserId() + "', who has no email address");
+            setInfoIfJSF(GENERIC_MESSAGE);
+            return "success";
         }
 
-        final String newPassword = RandomStringUtils.randomNumeric(8);
-        byte[] encryptedPassword;
-        try {
-            // try to encrypt the password before sending the email.
-            encryptedPassword = EncryptionUtil.encrypt(newPassword);
+        final String token = PasswordResetTokens.instance().create(user.getUserId(), System.currentTimeMillis());
+        if (token == null) {
+            log.info("Password reset for user '" + user.getUserId() + "' not sent: one was sent less than two minutes ago");
+            setInfoIfJSF(GENERIC_MESSAGE);
+            return "success";
         }
-        catch (NoSuchAlgorithmException e) {
-            log.error(e);
-            setErrorIfJSF("Server configuration error: Unable to encrypt password. "
-                    + "\nContact the GenePattern server administrator for help.");
-            return "failure";
-        }
-
         try {
-            sendResetPasswordMessage(email, newPassword);
-            user.setPassword(encryptedPassword);
-            setInfoIfJSF("Your new password has been sent to " + email + ".");
+            sendResetPasswordLink(email, user.getUserId(), resetLink(token));
+            log.info("Password reset link sent for user '" + user.getUserId() + "'");
+            setInfoIfJSF(GENERIC_MESSAGE);
             return "success";
         }
         catch (Exception e) {
-            log.error(e);
-            setErrorIfJSF("Unable to send email to '"+email+"': " + e.getLocalizedMessage() + ". " +
-                    "Contact the GenePattern server administrator for help.");
+            log.error("Unable to send the password reset link for user '" + user.getUserId() + "'", e);
+            setErrorIfJSF("Unable to send email. Contact the GenePattern server administrator for help.");
             return "failure";
         }
+    }
+
+    /** The full URL of the page that takes the token. */
+    protected static String resetLink(final String token) {
+        String gpUrl = String.valueOf(ServerConfigurationFactory.instance().getGpUrl());
+        while (gpUrl.endsWith("/")) {
+            gpUrl = gpUrl.substring(0, gpUrl.length() - 1);
+        }
+        return gpUrl + "/pages/resetPassword.jsf?token=" + token;
     }
 
     public String resetPassword() {
@@ -145,13 +148,14 @@ public class ForgotPasswordBean {
        
     }
 
-    protected void sendResetPasswordMessage(final String to, final String newPassword) throws Exception {
+    protected void sendResetPasswordLink(final String to, final String userId, final String link) throws Exception {
         final MailSender m = new MailSender.Builder()
             .to(to)
-            .subject("Your GenePattern Password")
-            .message("Your GenePattern password has been reset to "
-                            + newPassword
-                            + ".\nPlease sign in to GenePattern to update your password.")
+            .subject("Set a new GenePattern password")
+            .message("Someone, probably you, asked to set a new password for the GenePattern account '" + userId + "'.\n\n"
+                    + "To choose a new password, open this link within one hour. It works only once:\n\n"
+                    + link + "\n\n"
+                    + "If you didn't ask for this, ignore this email: your password has not been changed.")
         .build();
         m.sendMessage();
     }

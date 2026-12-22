@@ -1,6 +1,7 @@
 package org.genepattern.server.webapp.rest.api.v1.data.upload;
 
 import java.io.File;
+import org.genepattern.server.util.SafePaths;
 import java.util.HashSet;
 import java.util.logging.ConsoleHandler;
 import java.util.logging.Level;
@@ -80,7 +81,7 @@ public class ResumableInfo {
         //Upload finished, change filename.
         
         File file = new File(this.resumableFilePath);
-        File dest = new File(this.destinationFilePath+File.separator + this.resumableFilename);
+        File dest = new File(this.destinationFilePath, SafePaths.checkFileName(this.resumableFilename));
        
         try{
             // System.out.println("Uploaded file complete.  Copying from "+ file.getAbsolutePath() + " to " + dest.getAbsolutePath());

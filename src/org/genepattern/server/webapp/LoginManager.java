@@ -16,6 +16,7 @@ import javax.servlet.http.HttpSession;
 import org.apache.log4j.Logger;
 import org.genepattern.server.UserAccountManager;
 import org.genepattern.server.auth.AuthenticationException;
+import org.genepattern.server.config.GpConfig;
 import org.genepattern.server.config.GpContext;
 import org.genepattern.server.config.ServerConfigurationFactory;
 import org.genepattern.server.database.HibernateSessionManager;
@@ -58,7 +59,8 @@ public class LoginManager {
             referrer = request.getParameter("origin");
         }
 
-        if (referrer == null || referrer.length() == 0) {
+        // only a page of this web app (no other site, no "//host", no "javascript:")
+        if (referrer == null || referrer.length() == 0 || !org.genepattern.server.webapp.rest.api.v1.oauth.okta.ReturnAddress.isSafe(referrer, request.getContextPath())) {
             referrer = request.getContextPath() + "/pages/index.jsf";
         }
         return referrer;
@@ -115,8 +117,11 @@ public class LoginManager {
 
     public void anonymousLogin(HttpServletRequest request, HttpServletResponse response, boolean redirect) 
     throws AuthenticationException, IOException, Exception {
-      
-       
+        // Check here too, not only by hiding the button: the JSF action can be posted directly
+        final GpConfig gpConfig = ServerConfigurationFactory.instance();
+        if (!gpConfig.isAnonymousAllowed(GpContext.getServerContext())) {
+            throw new AuthenticationException(AuthenticationException.Type.SERVICE_NOT_AVAILABLE, "Guest sign-in is not allowed on this server");
+        }
         long numusers = UserAccountManager.getTotalUserCount();
         String gp_username = "guest_"+(numusers+1);
         String gp_email = gp_username+"@noreply.genepattern.org";

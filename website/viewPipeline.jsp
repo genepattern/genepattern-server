@@ -39,6 +39,11 @@
     String userID = (String) request.getAttribute("userID"); // will force login if necessary
 
     String pipelineName = request.getParameter("name");
+    // a pipeline name or LSID: refuse anything else, since the page prints it into HTML and JavaScript
+    if (pipelineName != null && !org.genepattern.server.webapp.HtmlSafe.isModuleNameOrLsid(pipelineName)) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid pipeline name");
+        return;
+    }
     if (pipelineName == null) {
 %>    Must specify a name parameter
 <%
@@ -146,7 +151,7 @@
             if (displayName.endsWith(".pipeline")) {
                 displayName = displayName.substring(0, displayName.length() - ".pipeline".length());
             }
-            out.println("<p><font size='+2'><b>" + displayName + "</font> version <font size='+2'>" + version + "</font></b>");
+            out.println("<p><font size='+2'><b>" + org.genepattern.server.webapp.HtmlSafe.html(displayName) + "</font> version <font size='+2'>" + org.genepattern.server.webapp.HtmlSafe.html(String.valueOf(version)) + "</font></b>");
 
 // show edit link when task has local authority and either belongs to current user or is public
             String lsid = (String) task.getTaskInfoAttributes().get(GPConstants.LSID);
@@ -164,7 +169,7 @@
             }
 
             if (AuthorizationHelper.createPipeline(userID)) {
-                out.println("  <input type=\"button\" value=\"Clone...\" name=\"clone\" class=\"little\" onclick=\"cloneTask('" + displayName + "', '" + pipelineName + "', '" + userID + "')\"; />");
+                out.println("  <input type=\"button\" value=\"Clone...\" name=\"clone\" class=\"little\" onclick=\"cloneTask('" + org.genepattern.server.webapp.HtmlSafe.html(org.apache.commons.lang.StringEscapeUtils.escapeJavaScript(displayName)) + "', '" + pipelineName + "', '" + org.genepattern.server.webapp.HtmlSafe.html(org.apache.commons.lang.StringEscapeUtils.escapeJavaScript(userID)) + "')\"; />");
             }
             if (!PipelineUtil.isMissingTasks(model, userID)) {
                 out.println("  <input type=\"button\" value=\"Run\" name=\"runpipeline\" class=\"little\" onclick=\"runpipeline('" + request.getContextPath() + "/pages/index.jsf?lsid=" + pipelineName + "')\"; />");
@@ -176,7 +181,7 @@
 
 
             if ((descrip != null) && (descrip.length() > 0))
-                out.println("<br>" + descrip);
+                out.println("<br>" + org.genepattern.server.webapp.HtmlSafe.html(descrip));
             out.println("<br>Author: " + StringUtils.htmlEncode(task.getTaskInfoAttributes().get(GPConstants.AUTHOR)));
 
 
@@ -432,13 +437,13 @@ out.println("<table cellspacing='0' width='100%' class='attribute'>");
 		//	out.print("<dd>" + paramName);
 		//	out.println(": " + value);
 
-		out.print("<tr class='taskperameter'><td width='25%' class='attribute-required'>" + paramName );
+		out.print("<tr class='taskperameter'><td width='25%' class='attribute-required'>" + org.genepattern.server.webapp.HtmlSafe.html(paramName) );
 
 
 		out.flush();
 
 		out.print(":</td><td class='attribute-required' >" + value);
-		out.print("</td><td class='attribute-required' >" + paramDescription);
+		out.print("</td><td class='attribute-required' >" + org.genepattern.server.webapp.HtmlSafe.html(paramDescription));
 
 		out.println("</td></tr>");
 

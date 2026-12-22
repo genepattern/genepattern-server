@@ -4,6 +4,7 @@
 package org.genepattern.server.webapp;
 
 import java.io.File;
+import org.genepattern.server.util.SafePaths;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
@@ -394,11 +395,8 @@ public class DataServlet extends HttpServlet implements Servlet {
             return false;
         }
         
-        final URI parentURI = parentDir.toURI();
-        final URI childURI = childFile.toURI();
-        final URI relative = parentURI.relativize(childURI);
-        final boolean isAbsolute=relative.isAbsolute();
-        return !isAbsolute;
+        // lexical check on normalized paths, so "root/../etc/passwd" is not a descendant of root
+        return SafePaths.isUnder(parentDir, childFile);
     }
     
     public static String getDataServlertUrl() {

@@ -105,6 +105,11 @@ public class ConfigResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response getProperty(@Context HttpServletRequest request, @PathParam("prop") String prop) {
         GpContext userContext = Util.getUserContext(request);
+        // Regular users can't read settings that hold secrets or say how the server reaches other
+        // systems (SMTP and database passwords, OAuth client secrets, cloud keys, ...); admins can.
+        if (!userContext.isAdmin() && isPrivateProperty(prop)) {
+            return Response.status(Response.Status.FORBIDDEN).entity("{\"error\": \"not allowed\"}").build();
+        }
         JSONObject object = new JSONObject();
         String propValue = ServerConfigurationFactory.instance().getGPProperty(userContext, prop, null);
         try {
@@ -113,6 +118,15 @@ public class ConfigResource {
             log.error("Error producing JSON object for ConfigResource.getProperty()");
         }
         return Response.ok().entity(object.toString()).build();
+    }
+
+    private static final java.util.regex.Pattern PRIVATE_PROPERTY = java.util.regex.Pattern.compile(
+            "(?i).*(pass|secret|token|key|credential|auth|private|cert|smtp|mail|aws|s3|globus|okta|recaptcha|"
+            + "database|hibernate|jdbc|hsql|db[._]|ssh|remote\\.exec|proxy|account).*");
+
+    /** Whether a setting is one that only admins may read through /rest/v1/config/property. */
+    static boolean isPrivateProperty(final String prop) {
+        return prop == null || PRIVATE_PROPERTY.matcher(prop).matches();
     }
 
     @GET

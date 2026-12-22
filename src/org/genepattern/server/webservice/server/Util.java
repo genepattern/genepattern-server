@@ -37,15 +37,47 @@ public class Util {
      * @return handle to local temp file
      * @throws WebServiceException
      */
+    /** The file, if it is in java.io.tmpdir or GenePattern's temp folder; otherwise refused. */
+    private static File checkLocalZip(final File file) throws WebServiceException {
+        final File javaTmp = new File(System.getProperty("java.io.tmpdir"));
+        File gpTmp = null;
+        try {
+            gpTmp = org.genepattern.server.config.ServerConfigurationFactory.instance().getTempDir(
+                    org.genepattern.server.config.GpContext.getServerContext());
+        }
+        catch (Throwable t) {
+            // no server config (e.g. in a client): java.io.tmpdir only
+        }
+        try {
+            final File canonical = file.getCanonicalFile();
+            if (org.genepattern.server.util.SafePaths.isUnder(javaTmp.getCanonicalFile(), canonical)
+                    || (gpTmp != null && org.genepattern.server.util.SafePaths.isUnder(gpTmp.getCanonicalFile(), canonical))) {
+                return file;
+            }
+        }
+        catch (IOException e) {
+            throw new WebServiceException(e);
+        }
+        throw new WebServiceException("Only a URL or an uploaded zip file can be installed: " + file.getName());
+    }
+
     public static File downloadUrl(String url) throws WebServiceException {
+        // A local file only from a temp folder (where GenePattern itself puts uploaded and
+        // downloaded zips); anything else could make the server read any of its files.
         if (new File(url).exists()) {
-            return new File(url);
+            return checkLocalZip(new File(url));
         }
         try {
             URL u = new URL(url);
 
             if ("file".equalsIgnoreCase(u.getProtocol())) {
-                return new File(new URI(u.toExternalForm()));
+                return checkLocalZip(new File(new URI(u.toExternalForm())));
+            }
+            final boolean allowPrivate = org.genepattern.server.config.ServerConfigurationFactory.instance().getGPBooleanProperty(
+                    org.genepattern.server.config.GpContext.getServerContext(), org.genepattern.server.util.SafeUrls.PROP_ALLOW_PRIVATE, true);
+            final String why = org.genepattern.server.util.SafeUrls.whyRefused(u, allowPrivate);
+            if (why != null) {
+                throw new WebServiceException(why);
             }
             OutputStream os = null;
             InputStream is = null;

@@ -149,14 +149,14 @@ public class AuthenticationFilter implements Filter {
      * @return
      */
     protected boolean isAuthenticationRequired(HttpServletRequest request) {
-        String requestedURI = request.getRequestURI();
+        final String path = requestPath(request);
         for (int i = 0, length = noAuthorizationRequiredPages.length; i < length; i++) {
-            if (requestedURI.contains(noAuthorizationRequiredPages[i])) {
+            if (matchesPage(path, noAuthorizationRequiredPages[i])) {
                 return false;
             }
         }
         for (int i = 0, length = noAuthorizationRequiredPagesRedirect.length; i < length; i++) {
-            if (requestedURI.contains(noAuthorizationRequiredPagesRedirect[i])) {
+            if (matchesPage(path, noAuthorizationRequiredPagesRedirect[i])) {
                 return false;
             }
         }
@@ -171,13 +171,39 @@ public class AuthenticationFilter implements Filter {
      * Is a redirect required when the resource is requested by an authenticated user?
      */
     protected boolean isRedirectRequired(HttpServletRequest request) {
-        String requestedURI = request.getRequestURI();
+        final String path = requestPath(request);
         for (int i = 0, length = noAuthorizationRequiredPagesRedirect.length; i < length; i++) {
-            if (requestedURI.contains(noAuthorizationRequiredPagesRedirect[i])) {
+            if (matchesPage(path, noAuthorizationRequiredPagesRedirect[i])) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * The decoded path inside the web app (servlet path plus path info). Unlike the request URI it
+     * has no ";name=value" path parameters, so /pages/index.jsf;about.jsf is /pages/index.jsf.
+     */
+    protected static String requestPath(final HttpServletRequest request) {
+        final String servletPath = request.getServletPath();
+        final String pathInfo = request.getPathInfo();
+        return (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
+    }
+
+    /**
+     * Does the path name the page? An entry starting with '/' is a path prefix (/module/doc covers
+     * /module/doc/...); any other entry is a file name that must be the last part of the path. The
+     * old check (the URI merely containing the entry) let /pages/index.jsf;about.jsf, or
+     * /jobResults/1/x;login.jsf, through without signing in.
+     */
+    protected static boolean matchesPage(final String path, final String entry) {
+        if (path == null || entry == null || entry.length() == 0) {
+            return false;
+        }
+        if (entry.startsWith("/")) {
+            return path.equals(entry) || path.startsWith(entry + "/");
+        }
+        return path.endsWith("/" + entry);
     }
     
     /**

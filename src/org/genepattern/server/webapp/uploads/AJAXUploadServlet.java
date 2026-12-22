@@ -104,12 +104,18 @@ public class AJAXUploadServlet extends HttpServlet {
         GpFilePath dir;
         try {
             dir = GpFileObjFactory.getRequestedGpFileObj(uploadDirPath);
-
+            // only a folder in the current user's own uploads (not /data/..., /jobResults/... or another user's)
+            if (!userContext.getUserId().equals(dir.getOwner()) || !(dir instanceof org.genepattern.server.dm.UserUploadFile)) {
+                throw new FileUploadException("Uploads can only go into your own files: " + uploadDirPath);
+            }
 
             // Handle special case for root uploads directory
             if (dir.getRelativeFile().getPath().equals("")) {
                 dir = GpFileObjFactory.getUserUploadFile(userContext, new File("./"));
             }
+        }
+        catch (FileUploadException e) {
+            throw e;
         }
         catch (Exception e) {
             throw new FileUploadException("Could not get the appropriate directory path for file upload");
