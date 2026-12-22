@@ -5,6 +5,8 @@
 package org.genepattern.server.genepattern;
 
 import static org.genepattern.util.GPConstants.ACCESS_PRIVATE;
+import org.genepattern.server.util.SafePaths;
+import org.genepattern.server.util.SafeUrls;
 import static org.genepattern.util.GPConstants.ANY;
 import static org.genepattern.util.GPConstants.COMMAND_LINE;
 import static org.genepattern.util.GPConstants.CPU_TYPE;
@@ -997,18 +999,8 @@ public class GenePatternAnalysisTask {
                             throw new JobDispatchException(e);
                         }
 
-                        final String userInfo = uri.getUserInfo();
-                        if (userInfo != null) {
-                            final String[] usernamePassword = userInfo.split(":");
-                            if (usernamePassword.length == 2) {
-                                Authenticator.setDefault(new Authenticator() {
-                                    @Override
-                                    protected PasswordAuthentication getPasswordAuthentication() {
-                                        return new PasswordAuthentication(usernamePassword[0], usernamePassword[1].toCharArray());
-                                    }
-                                });
-                            }
-                        }
+                        // credentials in the URL (user:pass@host) are sent with that download only
+                        // (SafeUrls.open); they used to be installed as the default for the whole server
                         InputStream is = null;
                         FileOutputStream os = null;
                         File outFile = null;
@@ -1160,10 +1152,17 @@ public class GenePatternAnalysisTask {
                                 
                                 if (is == null && downloadUrl) {
                                     try {
-                                        URLConnection conn = url.openConnection();
+                                        // http, https or ftp only, not the server's own or internal-only
+                                        // addresses, redirects checked too
+                                        final boolean allowPrivate = gpConfig.getGPBooleanProperty(jobContext, SafeUrls.PROP_ALLOW_PRIVATE, true);
+                                        URLConnection conn = SafeUrls.open(url, allowPrivate);
                                         name = getDownloadFileName(conn, url);
                                         is = conn.getInputStream();
                                     } 
+                                    catch (SafeUrls.RefusedUrlException e) {
+                                        vProblems.add(e.getMessage());
+                                        downloadUrl = false;
+                                    }
                                     catch (IOException e) {
                                         // FTP downloads fail a lot.  Try again a different way
                                         // JTL 1/11/2022  FTPClient.Stream retrieveFileStream(String remote)
@@ -1269,9 +1268,6 @@ public class GenePatternAnalysisTask {
                             vProblems.add("An error occurred while downloading " + uri);
                         }
                         finally {
-                            if (userInfo != null) {
-                                Authenticator.setDefault(null);
-                            }
                             if (is != null) {
                                 try {
                                     is.close();
@@ -2481,7 +2477,17 @@ public class GenePatternAnalysisTask {
      *            the URL that the connection was created from
      * @return the filename
      */
+    /**
+     * The file name to save a downloaded URL as: from the server's Content-Disposition, else from
+     * the URL. Only the last part of it, and only a safe file name ("download" otherwise), because
+     * the remote server chooses it and the file is saved into a job's or user's folder.
+     */
     public static String getDownloadFileName(URLConnection conn, URL u) {
+        final String name = SafePaths.baseName(getDownloadFileNameUnchecked(conn, u));
+        return name != null ? name : "download";
+    }
+
+    private static String getDownloadFileNameUnchecked(URLConnection conn, URL u) {
 	try {
 	   
 	    String contentDis = conn.getHeaderField("Content-Disposition");
@@ -3847,7 +3853,8 @@ public class GenePatternAnalysisTask {
                 for (Enumeration eEntries = zipFile.entries(); eEntries.hasMoreElements();) {
                     zipEntry = (ZipEntry) eEntries.nextElement();
                     is = zipFile.getInputStream(zipEntry);
-                    outFile = new File(tempDir, zipEntry.getName());
+                    // zip slip: the entry must stay inside tempDir
+                    outFile = SafePaths.resolveUnder(tempDir, zipEntry.getName());
                     outFile.deleteOnExit();
                     os = new FileOutputStream(outFile);
                     fileLength = zipEntry.getSize();

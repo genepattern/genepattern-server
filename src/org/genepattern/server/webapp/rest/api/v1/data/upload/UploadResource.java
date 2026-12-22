@@ -4,6 +4,7 @@
 package org.genepattern.server.webapp.rest.api.v1.data.upload;
 
 import java.io.BufferedOutputStream;
+import org.genepattern.server.util.SafePaths;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
@@ -79,6 +80,11 @@ public class UploadResource {
         try {
             //special-case, block 'tmp'
             GpFilePath uploadFilePath = GpFileObjFactory.getRequestedGpFileObj(gpConfig, uploadPath, (LSID)null);
+            // uploads go only into the current user's own upload folder (not /data/..., /jobResults/... or another user's)
+            if (!(uploadFilePath instanceof UserUploadFile) || userContext == null || userContext.getUserId() == null
+                    || !userContext.getUserId().equals(uploadFilePath.getOwner())) {
+                throw new FileUploadException("Uploads can only go into your own files: " + uploadPath);
+            }
             if (DataManager.isTmpDir(uploadFilePath)) {
                 throw new FileUploadException("Can't save file with reserved filename: " + uploadPath);
             }
@@ -672,7 +678,8 @@ public class UploadResource {
         int resumableChunkSize          = ResumableHttpUtils.toInt(request.getParameter("resumableChunkSize"), -1);
         long resumableTotalSize         = ResumableHttpUtils.toLong(request.getParameter("resumableTotalSize"), -1);
         String resumableIdentifier      = request.getParameter("resumableIdentifier");
-        String resumableFilename        = request.getParameter("resumableFilename");
+        // a single file name: it's joined to the temp and target folders below
+        String resumableFilename        = SafePaths.checkFileName(request.getParameter("resumableFilename"));
         String resumableRelativePath    = request.getParameter("resumableRelativePath");
         
         String path              = request.getParameter("target");

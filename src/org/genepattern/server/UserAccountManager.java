@@ -14,6 +14,7 @@ import java.util.regex.PatternSyntaxException;
 
 import org.apache.log4j.Logger;
 import org.genepattern.server.auth.AuthenticationException;
+import org.genepattern.server.auth.LoginThrottle;
 import org.genepattern.server.auth.DefaultGenePatternAuthentication;
 import org.genepattern.server.auth.GroupMembershipWrapper;
 import org.genepattern.server.auth.IAuthenticationPlugin;
@@ -351,7 +352,7 @@ public class UserAccountManager {
             newUser.setEmail(email);
         }
         try {
-            newUser.setPassword(EncryptionUtil.encrypt(passwordOrNull));
+            newUser.setPassword(EncryptionUtil.hashPassword(passwordOrNull));
         } 
         catch (NoSuchAlgorithmException e) {
             log.error(e);
@@ -391,18 +392,61 @@ public class UserAccountManager {
         if (!isPasswordRequired) {
             return true;
         }
-        byte[] encryptedPassword = null;
+        final LoginThrottle throttle = LoginThrottle.instance();
+        final long lockedFor = throttle.lockedForMillis(username, System.currentTimeMillis());
+        if (lockedFor > 0) {
+            log.warn("Sign-in refused for user '" + username + "': too many failed attempts");
+            throw new AuthenticationException(AuthenticationException.Type.INVALID_CREDENTIALS,
+                    "Too many failed sign-ins for user '" + username + "'. Try again in " + ((lockedFor + 59999L) / 60000L) + " minute(s).");
+        }
+        final String clearText = new String(password);
+        boolean matches;
         try {
-            encryptedPassword = EncryptionUtil.encrypt(new String(password));
+            matches = EncryptionUtil.verifyPassword(clearText, user.getPassword());
         }
         catch (NoSuchAlgorithmException e) {
             throw new AuthenticationException(AuthenticationException.Type.SERVICE_NOT_AVAILABLE, e.getLocalizedMessage());
         }
-        if (java.util.Arrays.equals(encryptedPassword, user.getPassword())) {
+        if (matches) {
+            throttle.recordSuccess(username);
+            if (EncryptionUtil.needsRehash(user.getPassword())) {
+                upgradePasswordHash(user, clearText);
+            }
             return true;
         }
-        
+        throttle.recordFailure(username, System.currentTimeMillis());
         throw new AuthenticationException(AuthenticationException.Type.INVALID_CREDENTIALS, "Incorrect password for user '"+username+"'");
+    }
+
+    /**
+     * Replace a legacy (unsalted MD5) hash with a PBKDF2 one, now that we have the password. If it
+     * fails, the user still signs in, and the upgrade is tried again next time.
+     */
+    private static void upgradePasswordHash(final User user, final String clearText) {
+        final HibernateSessionManager mgr = HibernateUtil.instance();
+        final boolean inTransaction = mgr.isInTransaction();
+        try {
+            if (!inTransaction) {
+                mgr.beginTransaction();
+            }
+            user.setPassword(EncryptionUtil.hashPassword(clearText));
+            mgr.getSession().saveOrUpdate(user);
+            if (!inTransaction) {
+                mgr.commitTransaction();
+            }
+            log.info("Upgraded the password hash for user '" + user.getUserId() + "'");
+        }
+        catch (Throwable t) {
+            log.warn("Couldn't upgrade the password hash for user '" + user.getUserId() + "'", t);
+            if (!inTransaction) {
+                try {
+                    mgr.rollbackTransaction();
+                }
+                catch (Throwable ignore) {
+                    // nothing more to do
+                }
+            }
+        }
     }
 
     /**

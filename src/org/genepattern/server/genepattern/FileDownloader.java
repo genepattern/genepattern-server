@@ -41,6 +41,13 @@ public class FileDownloader {
     public static String downloadTask(final URL zipURL, final Status statusMonitor)
             throws IOException {
         
+        // http, https or ftp only, and not the server's own or internal-only addresses
+        final boolean allowPrivate = org.genepattern.server.config.ServerConfigurationFactory.instance().getGPBooleanProperty(
+                org.genepattern.server.config.GpContext.getServerContext(), org.genepattern.server.util.SafeUrls.PROP_ALLOW_PRIVATE, true);
+        final String why = org.genepattern.server.util.SafeUrls.whyRefused(zipURL, allowPrivate);
+        if (why != null) {
+            throw new org.genepattern.server.util.SafeUrls.RefusedUrlException(why);
+        }
         final File zipFile = File.createTempFile("task", ".zip");
         zipFile.deleteOnExit();
         try {
@@ -79,10 +86,17 @@ public class FileDownloader {
             throws IOException {
         long downloadedBytes = 0;
         log.debug("downloading file from url='"+fromUrl+"'");
-        final FileOutputStream os = new FileOutputStream(toFile);
-        final URLConnection uc = fromUrl.openConnection();
-        HttpURLConnection conn = (HttpURLConnection) uc;
-        
+        // http, https or ftp only, not the server's own or internal-only addresses; SafeUrls.open
+        // follows and checks redirects itself (at most 5, never from https to http)
+        final boolean allowPrivate = org.genepattern.server.config.ServerConfigurationFactory.instance().getGPBooleanProperty(
+                org.genepattern.server.config.GpContext.getServerContext(), org.genepattern.server.util.SafeUrls.PROP_ALLOW_PRIVATE, true);
+        final URLConnection uc = org.genepattern.server.util.SafeUrls.open(fromUrl, allowPrivate);
+        if (uc instanceof HttpURLConnection) {
+            final int code = ((HttpURLConnection) uc).getResponseCode();
+            if (code >= 400) {
+                throw new IOException("HTTP " + code + " from " + fromUrl);
+            }
+        }
         log.debug("opened connection");
         final long downloadSize = getContentLength(uc);
         if ((statusMonitor != null) && (downloadSize != -1)) {
@@ -91,26 +105,8 @@ public class FileDownloader {
         if ((statusMonitor != null)) {
             statusMonitor.beginProgress("download");
         }
-        InputStream is = uc.getInputStream();
-        try {
-            //&& (fromUrl.getProtocol().equalsIgnoreCase("http")
-            if ((redirectDepth < 10) && (conn.getResponseCode() == 301) || (conn.getResponseCode() == 302)){
-                // can't follow redirects from http to https, and things these days should be https, so if we
-                // get a moved permanently (301) 
-                String newUrl = conn.getHeaderField("Location");
-                if ((newUrl != null) && (newUrl.length() > 10)){
-                    statusMonitor.statusMessage("Redirecting to: " + newUrl); 
-                    try {
-                        return downloadFile(toFile, new URL(newUrl), statusMonitor, (redirectDepth+1) );
-                    } finally {
-                        try  {is.close();} catch(Exception ise){};
-                        try  {os.close();} catch(Exception ose){};
-                    }
-                }
-            }
-        } catch (Exception e){
-            log.error(e);
-        } 
+        final InputStream is = uc.getInputStream();
+        final FileOutputStream os = new FileOutputStream(toFile);
         
         byte[] buf = new byte[100000];
         int i;

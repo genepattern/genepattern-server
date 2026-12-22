@@ -125,6 +125,15 @@
 // save the file attachments, if any, before installing the task, so that it is immediately ready to run
     String lsid = requestParameters.getProperty(GPConstants.LSID);
     if (lsid == null) lsid = requestParameters.getProperty(GPConstants.LSID);
+    // the module name, LSID and clone name are printed into HTML and JavaScript below: refuse
+    // anything that isn't a module name or LSID
+    final String cloneNameParam = requestParameters.getProperty("cloneName");
+    if ((taskName != null && taskName.length() > 0 && !org.genepattern.server.webapp.HtmlSafe.isModuleNameOrLsid(taskName))
+            || (lsid != null && lsid.length() > 0 && !org.genepattern.server.webapp.HtmlSafe.isModuleNameOrLsid(lsid))
+            || (cloneNameParam != null && !org.genepattern.server.webapp.HtmlSafe.isModuleNameOrLsid(cloneNameParam))) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid module name");
+        return;
+    }
     String attachmentDir = null;
     File dir = null;
 
@@ -152,7 +161,7 @@
                 <jsp:include page="navbarHead.jsp" />
                 <jsp:include page="navbar.jsp" />
                 <%
-                    out.println(t + " while attempting to delete " + taskName);
+                    out.println(org.genepattern.server.webapp.HtmlSafe.html(String.valueOf(t)) + " while attempting to delete " + taskName);
                 } finally {
                 %>
                 <jsp:include page="footer.jsp" />
@@ -164,7 +173,8 @@
 }
 
 forward = requestParameters.getProperty("forward");
-if (forward == null) forward = "addTask.jsp?view=1&" + GPConstants.NAME + "=" + lsid;
+// a page of this web app only (it goes into window.location below)
+if (forward == null || !org.genepattern.server.webapp.HtmlSafe.isLocalForward(forward)) forward = "addTask.jsp?view=1&" + GPConstants.NAME + "=" + lsid;
 
 // delete support file
 
@@ -179,7 +189,7 @@ if ((requestParameters.getProperty("deleteFiles") != null || requestParameters.g
 		if (filename == null) filename = requestParameters.getProperty("deleteFiles");
 
 		forward = requestParameters.getProperty("forward");
-		if (forward== null) forward = "addTask.jsp";
+		if (forward== null || !org.genepattern.server.webapp.HtmlSafe.isLocalForward(forward)) forward = "addTask.jsp";
 
 
 		if (filename != null && !filename.equals("")) {
@@ -202,7 +212,7 @@ if ((requestParameters.getProperty("deleteFiles") != null || requestParameters.g
             <body>
                 <jsp:include page="navbarHead.jsp" />
                 <jsp:include page="navbar.jsp" />
-                Unable to delete <%= filename %> from <%= taskName %> support files.<br>
+                Unable to delete <%= org.genepattern.server.webapp.HtmlSafe.html(filename) %> from <%= taskName %> support files.<br>
                 <jsp:include page="footer.jsp" />
             </body>
         </html>
@@ -218,7 +228,7 @@ if ((requestParameters.getProperty("deleteFiles") != null || requestParameters.g
             <body>
                 <jsp:include page="navbarHead.jsp" />
                 <jsp:include page="navbar.jsp" />
-                <%= t %> while attempting to delete <%= filename %>
+                <%= org.genepattern.server.webapp.HtmlSafe.html(String.valueOf(t)) %> while attempting to delete <%= org.genepattern.server.webapp.HtmlSafe.html(filename) %>
                 <br>
                 <jsp:include page="footer.jsp" />
             </body>

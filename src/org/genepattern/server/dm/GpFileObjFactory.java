@@ -13,6 +13,7 @@ import java.util.Date;
 import javax.servlet.http.HttpServletRequest;
 
 import org.apache.log4j.Logger;
+import org.genepattern.server.util.SafePaths;
 import org.genepattern.server.FileUtil;
 import org.genepattern.server.config.GpConfig;
 import org.genepattern.server.config.GpContext;
@@ -116,12 +117,9 @@ public class GpFileObjFactory {
         if (uploadFile.isAbsolute()) {
             throw new GpFilePathException("user upload file must be a relative path, uploadFile="+uploadFile.getPath());
         }
-        // quick and dirty way to prevent relative paths to forbidden parent directories
-        if (uploadFile.getPath().startsWith("../")) {
-            throw new GpFilePathException("uploadFile.path can't start with '../'");
-        }
-        if (uploadFile.getPath().contains("/../")) {
-            throw new GpFilePathException("uploadFile.path can't contain '/../'");
+        // no '..' segment anywhere (also "..", "a/..", "a\..\b"), so the path stays in the upload dir
+        if (!SafePaths.isSafeRelativePath(uploadFile.getPath())) {
+            throw new GpFilePathException("user upload file must be a relative path inside the upload directory, uploadFile="+uploadFile.getPath());
         }
         
         if (userContext == null) {

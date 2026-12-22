@@ -4,6 +4,7 @@
 package org.genepattern.server;
 
 import java.io.File;
+import org.genepattern.server.util.SafePaths;
 import java.io.IOException;
 import java.net.URI;
 import java.util.ArrayList;
@@ -380,6 +381,10 @@ public class DataManager {
      * @return
      */
     public static boolean renameUserUpload(final HibernateSessionManager mgr, final GpConfig gpConfig, final String user, final GpFilePath filePath, final String name) {
+        if (!SafePaths.isSafeFileName(name)) {
+            log.error("rename refused, not an allowed file name: " + name);
+            return false;
+        }
         File oldFile = filePath.getServerFile();
         File newFileAbsolute = new File(oldFile.getParentFile(), name);
         File newFileRelative = new File(filePath.getRelativeFile().getParent(), name);

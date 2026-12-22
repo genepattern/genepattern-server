@@ -425,7 +425,7 @@ public class PipelineModel implements Serializable {
     IllegalAccessException, InvocationTargetException, NoSuchMethodException, SecurityException,
     OmnigeneException, Exception {
 
-        Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(inputXMLSource);
+        Document doc = org.genepattern.server.util.SafeXml.newDocumentBuilderFactory().newDocumentBuilder().parse(inputXMLSource);
 
         PipelineModel model = new PipelineModel();
         model.setAdminClient(adminClient);

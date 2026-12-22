@@ -5,7 +5,6 @@
 package org.genepattern.server.webapp.jsf;
 
 import java.security.NoSuchAlgorithmException;
-import java.util.Arrays;
 
 import javax.faces.application.FacesMessage;
 import javax.faces.component.UIComponent;
@@ -48,7 +47,7 @@ public class ChangePasswordBean {
 
         boolean correctPassword = false;
         try {
-            correctPassword = Arrays.equals(EncryptionUtil.encrypt(value.toString()), (user.getPassword()));
+            correctPassword = EncryptionUtil.verifyPassword(value.toString(), user.getPassword());
         } catch (NoSuchAlgorithmException e) {
             log.error(e);
         }
@@ -63,7 +62,7 @@ public class ChangePasswordBean {
     public String changePassword() {
         User user = (new UserDAO()).findById(UIBeanHelper.getUserId());
         try {
-            user.setPassword(EncryptionUtil.encrypt(newPassword));
+            user.setPassword(EncryptionUtil.hashPassword(newPassword));
         } catch (NoSuchAlgorithmException e) {
             log.error(e);
             UIBeanHelper.setErrorMessage("An error occurred while saving your password");

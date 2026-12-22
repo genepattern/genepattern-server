@@ -5,6 +5,7 @@
 package org.genepattern.server.webservice.server;
 
 import static org.genepattern.util.GPConstants.ACCESS_PRIVATE;
+import org.genepattern.server.util.SafePaths;
 import static org.genepattern.util.GPConstants.ACCESS_PUBLIC;
 import static org.genepattern.util.GPConstants.COMMAND_LINE;
 import static org.genepattern.util.GPConstants.LSID;
@@ -835,7 +836,8 @@ public class TaskIntegrator {
     try {
         is = zipFile.getInputStream(zipEntry);
         String name = zipEntry.getName();
-        File outputFile = new File(unzipDirectory, name);
+        // zip slip: the entry must stay inside unzipDirectory
+        File outputFile = SafePaths.resolveUnder(unzipDirectory, name);
         os = new FileOutputStream(outputFile);
         byte[] buf = new byte[100000];
         int bytesRead;

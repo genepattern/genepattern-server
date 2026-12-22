@@ -69,6 +69,11 @@
         String CLONE = "Clone";
         String RUN = "Run";
         String taskName = request.getParameter(GPConstants.NAME);
+        // a module name or LSID: refuse anything else, since the page prints it into HTML and JavaScript
+        if (taskName != null && taskName.length() > 0 && !org.genepattern.server.webapp.HtmlSafe.isModuleNameOrLsid(taskName)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid module name");
+            return;
+        }
         String attributeName = null;
         String attributeValue = null;
         String attributeType = null;

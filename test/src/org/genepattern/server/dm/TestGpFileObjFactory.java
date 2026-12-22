@@ -95,5 +95,32 @@ public class TestGpFileObjFactory {
         assertEquals("gpFilePath.name", "all_aml_test.gct", gpFilePath.getName());
         assertTrue(gpFilePath instanceof JobResultFile);
     }
-    
+
+    // path traversal (Dec 2026): a path from a request must stay inside its folder
+
+    @Test(expected=Exception.class)
+    public void jobResult_dotDot_refused() throws Exception {
+        GpFileObjFactory.getRequestedGpFileObj(gpConfig, "/jobResults", "/1/../../resources/genepattern.properties");
+    }
+
+    @Test(expected=Exception.class)
+    public void jobResult_nonNumericJobId_refused() throws Exception {
+        GpFileObjFactory.getRequestedGpFileObj(gpConfig, "/jobResults", "/..%2F..%2Fx/a.txt");
+    }
+
+    @Test(expected=Exception.class)
+    public void userUpload_dotDot_refused() throws Exception {
+        GpFileObjFactory.getRequestedGpFileObj(gpConfig, "/users", "/"+Demo.testUserId+"/../other/x.txt");
+    }
+
+    @Test(expected=Exception.class)
+    public void userUpload_trailingDotDot_refused() throws Exception {
+        GpFileObjFactory.getUserUploadFile(org.genepattern.server.config.GpContext.getContextForUser(Demo.testUserId), new java.io.File("/tmp/uploads"), new java.io.File("dir/.."));
+    }
+
+    @Test
+    public void userUpload_ordinaryPath_allowed() throws Exception {
+        final GpFilePath p=GpFileObjFactory.getRequestedGpFileObj(gpConfig, "/users", "/"+Demo.testUserId+"/dir/a..b.txt");
+        assertEquals("a..b.txt", p.getName());
+    }
 }

@@ -87,7 +87,7 @@ public class SuiteRepository {
             conn.setDoInput(true);
             is = conn.getInputStream();
 
-            SAXBuilder builder = new SAXBuilder();
+            SAXBuilder builder = org.genepattern.server.util.SafeXml.newSAXBuilder();
             // Parse the specified file and convert it to a JDOM document
             document = builder.build(is);
             Element root = document.getRootElement();
@@ -127,7 +127,7 @@ public class SuiteRepository {
                 .getEntry(GPConstants.SUITE_MANIFEST_FILENAME);
         InputStream is = zipFile.getInputStream(suiteManifestEntry);
 
-        SAXBuilder builder = new SAXBuilder();
+        SAXBuilder builder = org.genepattern.server.util.SafeXml.newSAXBuilder();
         // Parse the specified file and convert it to a JDOM document
         org.jdom.Document doc = builder.build(is);
         Element root = doc.getRootElement();
