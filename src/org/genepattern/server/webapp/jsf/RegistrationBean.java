@@ -68,16 +68,20 @@ public class RegistrationBean {
     private String termsOfServiceLink = null;
     
     
+    private final boolean createAccountAllowed;
+
+    public boolean isCreateAccountAllowed() {
+        return createAccountAllowed;
+    }
+
     public RegistrationBean() {
         this.gpConfig=ServerConfigurationFactory.instance();
         final GpContext serverContext=GpContext.getServerContext();
         this.passwordRequired=gpConfig.isPasswordRequired(serverContext);
 
-        final boolean createAccountAllowed=gpConfig.isCreateAccountAllowed(serverContext);
-        if (!createAccountAllowed) {
-            log.info("Unauthorized attempt to create new user by " + UIBeanHelper.getRequest().getRemoteAddr() + ".");
-            throw new SecurityException("Unauthorized attempt to create new user.");
-        }
+        // Checked in registerUser, not here: every page footer creates this bean (for the terms of
+        // service link), so throwing here broke every page when create.account.allowed was false.
+        this.createAccountAllowed=gpConfig.isCreateAccountAllowed(serverContext);
 
         //show registration agreement?
         this.showTermsOfService=gpConfig.getGPTrueProperty(serverContext, GpConfig.PROP_SHOW_TERMS_OF_SERVICE, false);
@@ -176,6 +180,10 @@ public class RegistrationBean {
      */
     
     public void registerUser(final ActionEvent event) {
+        if (!createAccountAllowed) {
+            log.info("Unauthorized attempt to create new user by " + UIBeanHelper.getRequest().getRemoteAddr() + ".");
+            throw new SecurityException("Unauthorized attempt to create new user.");
+        }
         if (OktaAuthentication.isActive()) {
             log.info("Okta: refused self-registration of '" + username + "'");
             throw new SecurityException(OktaAuthentication.NO_SELF_REGISTRATION);
