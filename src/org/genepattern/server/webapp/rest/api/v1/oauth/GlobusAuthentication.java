@@ -61,7 +61,7 @@ public class GlobusAuthentication extends DefaultGenePatternAuthentication {
             request.getSession().setAttribute(GPConstants.USERID, globusEmail);
 
             LoginManager.instance().addUserIdToSession(request, globusEmail);;
-            LoginManager.instance().attachAccessCookie(response, globusEmail);
+            LoginManager.instance().attachAccessCookie(request, response, globusEmail);
             setGenePatternCookie(request, response, globusEmail);
             
             linkGlobusAccountToGenePattern(request, globusEmail, accessToken, transferToken, refreshToken, transferRefreshToken, generatedPassword);

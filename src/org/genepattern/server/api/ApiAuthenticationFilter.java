@@ -57,7 +57,7 @@ public class ApiAuthenticationFilter implements Filter {
             return;
         }
         else {
-            LoginManager.instance().attachAccessCookie(resp, gpUserId);
+            LoginManager.instance().attachAccessCookie(req, resp, gpUserId);
         }
         //2) authorize
         final boolean isAdmin = AuthorizationHelper.adminServer(gpUserId);

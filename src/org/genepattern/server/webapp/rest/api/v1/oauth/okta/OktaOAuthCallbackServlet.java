@@ -63,7 +63,7 @@ public class OktaOAuthCallbackServlet extends HttpServlet {
             }
             throw e;
         }
-        LoginManager.instance().attachAccessCookie(response, result.userId);
+        LoginManager.instance().attachAccessCookie(request, response, result.userId);
 
         OktaPages.noStore(response);
         response.sendRedirect(result.returnAddress);

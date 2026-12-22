@@ -111,7 +111,7 @@ public class LoginManager {
             throw e;
         }
         addUserIdToSession(request, gp_username);
-        attachAccessCookie(response, gp_username);
+        attachAccessCookie(request, response, gp_username);
        
         if (redirect) {
             redirect(request, response);
@@ -137,7 +137,7 @@ public class LoginManager {
             throw e;
         }
         addUserIdToSession(request, gp_username);
-        attachAccessCookie(response, gp_username);
+        attachAccessCookie(request, response, gp_username);
        
         if (redirect) {
             redirect(request, response);
@@ -146,10 +146,22 @@ public class LoginManager {
     
     
     public void attachAccessCookie(HttpServletResponse response, String username) {
+        attachAccessCookie(null, response, username);
+    }
+
+    /**
+     * Give the browser a GenePatternAccess token cookie. Over https (including behind an https
+     * proxy, whose connector reports scheme="https") the cookie is marked Secure, so the browser
+     * never sends it over plain http. (Tomcat 5.5 can't mark it HttpOnly.)
+     */
+    public void attachAccessCookie(HttpServletRequest request, HttpServletResponse response, String username) {
         String token = OAuthPolicy.newToken();
         OAuthManager.instance().createTokenSession(username, token, "GenePatternServer", OAuthManager.calcExpiry(TOKEN_EXPIRY_TIME));
         Cookie cookie = new Cookie("GenePatternAccess", token);
         cookie.setPath("/");
+        if (request != null && "https".equalsIgnoreCase(request.getScheme())) {
+            cookie.setSecure(true);
+        }
         response.addCookie(cookie);
     }
     

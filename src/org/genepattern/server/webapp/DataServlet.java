@@ -304,6 +304,10 @@ public class DataServlet extends HttpServlet implements Servlet {
             behavior = FileDownloader.ContentDisposition.ATTACHMENT;
         }
 
+        // Users' files are content, not part of GenePattern: shown in a sealed-off origin (see
+        // FileDownloader.SANDBOX_ATTRIBUTE)
+        request.setAttribute(FileDownloader.SANDBOX_ATTRIBUTE, Boolean.TRUE);
+
         log.debug(""+httpMethod+" "+request.getRequestURI());
         FileDownloader.serveFile(this.getServletContext(), request, response, serveContent, behavior, fileObj);
     }

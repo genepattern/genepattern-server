@@ -76,6 +76,27 @@ public class FileDownloader {
         }
 
      */
+
+    /**
+     * Request attribute: set to Boolean.TRUE to serve the file as untrusted user content
+     * (DataServlet does, for /users/* and /data/*).
+     */
+    public static final String SANDBOX_ATTRIBUTE = "org.genepattern.server.webapp.FileDownloader.sandbox";
+
+    /**
+     * Headers for untrusted user content. A file shown in the browser (inline) gets
+     * "Content-Security-Policy: sandbox": an uploaded .html or .svg is displayed, but in a
+     * sealed-off origin, without scripts, forms or access to the user's GenePattern session.
+     * Downloads (attachment) aren't displayed, so they don't need it. Both get nosniff, so the
+     * browser never treats the file as another type.
+     */
+    static void applySandboxHeaders(final HttpServletResponse response, final String disposition) {
+        if (!"attachment".equals(disposition)) {
+            response.setHeader("Content-Security-Policy", "sandbox");
+        }
+        response.setHeader("X-Content-Type-Options", "nosniff");
+    }
+
     public static void serveFile(ServletContext context, HttpServletRequest request, HttpServletResponse response, boolean content, File file) throws IOException {
         serveFile(context, request, response, content, ContentDisposition.INLINE, file);
     }
@@ -288,6 +309,9 @@ public class FileDownloader {
         // Initialize response.
         response.reset();
         CorsFilter.applyCorsHeaders(request, response);
+        if (Boolean.TRUE.equals(request.getAttribute(SANDBOX_ATTRIBUTE))) {
+            applySandboxHeaders(response, disposition);
+        }
         response.setBufferSize(DEFAULT_BUFFER_SIZE);
         response.setDateHeader("Last-Modified", lastModified);
         response.setHeader("ETag", eTag);

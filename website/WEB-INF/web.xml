@@ -228,9 +228,15 @@
 
 <!-- JSPC servlet mappings end -->
 
+ <!-- Errors go to a plain page with no details (Tomcat's own page shows the stack trace and
+      version). /internalError.jsp no longer existed, so Tomcat's page was being shown. -->
  <error-page>
     <error-code>500</error-code>
-    <location>/internalError.jsp</location>
+    <location>/internalError.html</location>
+</error-page>
+<error-page>
+    <exception-type>java.lang.Throwable</exception-type>
+    <location>/internalError.html</location>
 </error-page>
 <error-page>
     <error-code>404</error-code>
@@ -279,6 +285,11 @@
  <filter>
   <filter-name>CorsFilter</filter-name>
   <filter-class>org.genepattern.server.webapp.CorsFilter</filter-class>
+ </filter>
+ <filter>
+  <!-- X-Frame-Options, X-Content-Type-Options and Referrer-Policy on pages and REST; see SecurityHeadersFilter -->
+  <filter-name>SecurityHeadersFilter</filter-name>
+  <filter-class>org.genepattern.server.webapp.SecurityHeadersFilter</filter-class>
  </filter>
  <filter>
   <!-- refuses cross-site POST, PUT, DELETE and PATCH requests (CSRF); see OriginCheckFilter -->
@@ -377,6 +388,30 @@
   <filter-name>OriginCheckFilter</filter-name>
   <url-pattern>/*</url-pattern>
  </filter-mapping>
+
+ <filter-mapping>
+  <filter-name>SecurityHeadersFilter</filter-name>
+  <url-pattern>*.jsf</url-pattern>
+ </filter-mapping>
+ <filter-mapping>
+  <filter-name>SecurityHeadersFilter</filter-name>
+  <url-pattern>*.jsp</url-pattern>
+ </filter-mapping>
+ <filter-mapping>
+  <filter-name>SecurityHeadersFilter</filter-name>
+  <url-pattern>/rest/*</url-pattern>
+ </filter-mapping>
+
+ <!-- RichFaces resources (/a4j/*): no GenePattern page uses them, and RichFaces 3.3 has known
+      deserialization and expression-injection bugs there. An empty auth-constraint refuses
+      every request (403) before it reaches the RichFaces filter. -->
+ <security-constraint>
+  <web-resource-collection>
+   <web-resource-name>RichFaces resources (unused)</web-resource-name>
+   <url-pattern>/a4j/*</url-pattern>
+  </web-resource-collection>
+  <auth-constraint/>
+ </security-constraint>
 
  <filter-mapping>
   <filter-name>IgvFilter</filter-name>
