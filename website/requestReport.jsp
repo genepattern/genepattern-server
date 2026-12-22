@@ -19,6 +19,8 @@ use, misuse, or functionality.
 <%@ page import="java.text.*" %>
 <%@ page import="java.io.*" %>
 <%@ page import="org.genepattern.server.util.DateUtils" %>
+<%@ page import="org.genepattern.server.webapp.jsf.AuthorizationHelper" %>
+<% if (!AuthorizationHelper.checkAdminServer(request, response)) { return; } %>
 
 <%
     response.setHeader("Cache-Control", "no-store"); // HTTP 1.1 cache control

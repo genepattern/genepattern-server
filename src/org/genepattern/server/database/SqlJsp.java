@@ -1,17 +1,91 @@
 package org.genepattern.server.database;
 
+import java.io.UnsupportedEncodingException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.text.NumberFormat;
 
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpSession;
 import javax.servlet.jsp.JspWriter;
 
+import org.apache.commons.codec.binary.Hex;
+import org.apache.commons.lang.StringEscapeUtils;
+import org.apache.log4j.Logger;
 import org.genepattern.server.webservice.server.dao.AdminDAO;
 import org.genepattern.util.StringUtils;
 
+/**
+ * Helpers for the admin-only sql.jsp page.
+ *
+ * Security notes: the page checks the adminServer permission itself, runs a query only for a POST
+ * that carries the per-session token from {@link #getToken(HttpSession)} (so a link or a form on
+ * another site can't make an admin's browser run SQL), escapes everything it prints, and logs who
+ * ran which statement.
+ */
 public class SqlJsp {
+    private static final Logger log = Logger.getLogger(SqlJsp.class);
+
+    /** Session attribute holding the sql.jsp form token. */
+    public static final String TOKEN_ATTR = "org.genepattern.sqlJsp.token";
+    /** Name of the hidden form field carrying the token. */
+    public static final String TOKEN_PARAM = "sqlToken";
+
+    private static final SecureRandom random = new SecureRandom();
+
+    /** The form token for this session, created on first use. */
+    public static String getToken(final HttpSession session) {
+        synchronized (session) {
+            String token = (String) session.getAttribute(TOKEN_ATTR);
+            if (token == null) {
+                final byte[] bytes = new byte[32];
+                random.nextBytes(bytes);
+                token = new String(Hex.encodeHex(bytes));
+                session.setAttribute(TOKEN_ATTR, token);
+            }
+            return token;
+        }
+    }
+
+    /**
+     * True only for a POST whose token parameter matches the session's token. A request that fails
+     * this check must not run the query.
+     */
+    public static boolean isAllowedToRun(final HttpServletRequest request) {
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        final HttpSession session = request.getSession(false);
+        if (session == null) {
+            return false;
+        }
+        final String expected = (String) session.getAttribute(TOKEN_ATTR);
+        final String actual = request.getParameter(TOKEN_PARAM);
+        if (expected == null || actual == null) {
+            return false;
+        }
+        try {
+            return MessageDigest.isEqual(expected.getBytes("UTF-8"), actual.getBytes("UTF-8"));
+        }
+        catch (UnsupportedEncodingException e) {
+            return false;
+        }
+    }
+
+    /** HTML-escape a value for the page (text or a double-quoted attribute); null stays null. */
+    public static String esc(final String value) {
+        return value == null ? null : StringEscapeUtils.escapeHtml(value);
+    }
+
+    /** Record who ran which statement. */
+    public static void logQuery(final String userId, final String query) {
+        log.info("sql.jsp: user '" + userId + "' ran: " + query.replace('\r', ' ').replace('\n', ' '));
+    }
+
     public static String trimQuery(final String queryIn) {
         if (queryIn==null) {
             return "";
@@ -45,13 +119,13 @@ public class SqlJsp {
                         for (int i = 1; i <= columnCount; i++) {
                             ret.append("<tr>\n");
                             ret.append("<td valign=\"top\" align=\"right\" class=\"little\">");
-                            ret.append(rsmd.getColumnName(i).toLowerCase());
+                            ret.append(esc(rsmd.getColumnName(i).toLowerCase()));
                             ret.append(": </td>\n");
                             boolean isMoney = rsmd.getColumnType(i) == Types.DECIMAL;
                             boolean isEmail = rsmd.getColumnName(i).startsWith("EMAIL");
                             String s = rs.getString(i);
                             if (isMoney) s = moneyFormat.format(rs.getDouble(i));
-                            else if (isEmail) s = "<a href=\"mailto:" + rs.getString(i) + "\">" + s + "</a>";
+                            else if (isEmail) s = (s == null) ? null : "<a href=\"mailto:" + esc(s) + "\">" + esc(s) + "</a>";
                             else {
                                 s = StringUtils.htmlEncode(s);
                                 s = StringUtils.replaceAll(s, "\n", "<br>\n");
@@ -74,7 +148,7 @@ public class SqlJsp {
                 out.println(rowsChanged + " rows changed.<br>");
             }
         } catch (SQLException ex) {
-            out.println(ex.getMessage() + "<br>");
+            out.println(esc(ex.getMessage()) + "<br>");
         }
     }
     
@@ -91,13 +165,13 @@ public class SqlJsp {
                 ret.append("<td valign=\"top\" align=\"left\"><b>");
                 if (url != null) {
                     ret.append("<a href=\"");
-                    ret.append(url);
+                    ret.append(esc(url));
                     ret.append(bHasQuestion ? "&" : "?");
                     ret.append("order=");
-                    ret.append(rsmd.getColumnName(i));
+                    ret.append(esc(rsmd.getColumnName(i)));
                     ret.append("\">");
                 }
-                ret.append(rsmd.getColumnName(i));
+                ret.append(esc(rsmd.getColumnName(i)));
                 if (url != null) ret.append("</a>");
                 ret.append("</b></td>\n");
             }
@@ -110,7 +184,7 @@ public class SqlJsp {
                     boolean isEmail = rsmd.getColumnName(i).startsWith("EMAIL");
                     String s = rs.getString(i);
                     if (isMoney) s = moneyFormat.format(rs.getDouble(i));
-                    else if (isEmail) s = "<a href=\"mailto:" + rs.getString(i) + "\">" + s + "</a>";
+                    else if (isEmail) s = (s == null) ? null : "<a href=\"mailto:" + esc(s) + "\">" + esc(s) + "</a>";
                     else {
                         s = StringUtils.htmlEncode(s);
                         s = StringUtils.replaceAll(s, "\n", "<br>\n");

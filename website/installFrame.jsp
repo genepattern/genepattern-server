@@ -3,6 +3,8 @@
 
 
 <%@ page session="false" language="Java" %>
+<%@ page import="org.genepattern.server.webapp.jsf.AuthorizationHelper" %>
+<% if (!AuthorizationHelper.checkAdminServer(request, response)) { return; } %>
 <html>
 <head>
 

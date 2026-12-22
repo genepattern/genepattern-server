@@ -13,6 +13,7 @@ import org.apache.log4j.Logger;
 import org.genepattern.server.job.input.choice.Choice;
 import org.genepattern.server.job.input.choice.ChoiceInfoHelper;
 import org.genepattern.webservice.ParameterInfo;
+import org.genepattern.server.util.SafeYaml;
 import org.yaml.snakeyaml.Yaml;
 
 
@@ -27,7 +28,7 @@ public class JobConfigParamsParserYaml {
         InputStream in=null;
         try {
             in = new FileInputStream(file);
-            Yaml yaml = new Yaml();
+            Yaml yaml = SafeYaml.newYaml();
             Map<?,?> map = (Map<?,?>) yaml.load(in);
             JobConfigParams.Builder builder= new JobConfigParams.Builder();
             if (map.containsKey("name")) {

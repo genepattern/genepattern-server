@@ -3,6 +3,11 @@
  *******************************************************************************/
 package org.genepattern.server.webapp.jsf;
 
+import java.io.IOException;
+
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+
 import org.genepattern.server.util.AuthorizationManager;
 import org.genepattern.server.util.AuthorizationManagerFactory;
 import org.genepattern.server.util.IAuthorizationManager;
@@ -61,6 +66,21 @@ public class AuthorizationHelper {
 
     public static boolean adminServer(String userId) {
         return authManager.checkPermission(ADMIN_SERVER, userId);
+    }
+
+    /**
+     * For admin-only JSP pages: returns true when the logged-in user has the adminServer permission,
+     * otherwise sends 403 Forbidden and returns false. Use at the top of the page, before any output:
+     * <pre>&lt;% if (!AuthorizationHelper.checkAdminServer(request, response)) { return; } %&gt;</pre>
+     * This doesn't depend on AuthorizationFilter and actionPermissionMap.xml matching the URL.
+     */
+    public static boolean checkAdminServer(final HttpServletRequest request, final HttpServletResponse response) throws IOException {
+        final String userId = (String) request.getAttribute(GPConstants.USERID);
+        if (userId != null && userId.length() > 0 && adminServer(userId)) {
+            return true;
+        }
+        response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        return false;
     }
 
     public static boolean adminSuites() {
@@ -127,6 +147,16 @@ public class AuthorizationHelper {
     public static boolean createSuite() {
         return authManager.checkPermission(CREATE_PUBLIC_SUITE, UIBeanHelper.getUserId())
                 || authManager.checkPermission(CREATE_PRIVATE_SUITE, UIBeanHelper.getUserId());
+    }
+
+    /** May the current user install a pipeline from a zip file (upload or URL)? */
+    public static boolean importPipelineZip() {
+        return authManager.checkPermission(AuthorizationManager.IMPORT_PIPELINE_ZIP, UIBeanHelper.getUserId());
+    }
+
+    /** May the current user install a suite from a zip file (upload or URL)? */
+    public static boolean importSuiteZip() {
+        return authManager.checkPermission(AuthorizationManager.IMPORT_SUITE_ZIP, UIBeanHelper.getUserId());
     }
 
     public static boolean createSuite(String userId) {

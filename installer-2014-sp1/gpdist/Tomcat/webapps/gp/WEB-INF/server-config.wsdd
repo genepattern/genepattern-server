@@ -62,12 +62,9 @@
    <typeMapping deserializer="org.apache.axis.encoding.ser.ArrayDeserializerFactory" encodingStyle="http://schemas.xmlsoap.org/soap/encoding/" qname="ns6:SuiteInfoArray" serializer="org.apache.axis.encoding.ser.ArraySerializerFactory" type="java:org.genepattern.webservice.SuiteInfo[]" xmlns:ns6="TaskIntegrator"/>
  </service>
  
- <service name="AdminService" provider="java:MSG">
-  <parameter name="allowedMethods" value="AdminService"/>
-  <parameter name="enableRemoteAdmin" value="true"/>
-  <parameter name="className" value="org.apache.axis.utils.Admin"/>
-  <namespace>http://xml.apache.org/axis/wsdd/</namespace>
- </service>
+ <!-- The Axis AdminService (org.apache.axis.utils.Admin) was removed: with enableRemoteAdmin it let any
+      logged-in user deploy new SOAP services, which leads to running code on the server. GenePattern
+      clients don't use it. The GenePattern "Admin" service above is unrelated and stays. -->
  <service name="Version" provider="java:RPC">
   <parameter name="allowedMethods" value="getVersion"/>
   <parameter name="className" value="org.apache.axis.Version"/>

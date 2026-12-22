@@ -25,6 +25,7 @@ import org.genepattern.server.config.GpContext;
 import org.genepattern.server.config.ServerConfigurationFactory;
 import org.genepattern.server.database.HibernateUtil;
 import org.genepattern.server.user.UserDAO;
+import org.genepattern.server.util.SafeYaml;
 import org.yaml.snakeyaml.Yaml;
 
 /**
@@ -164,7 +165,7 @@ public class ConfigRepositoryInfoLoader implements RepositoryInfoLoader {
 
         //use linked hash map to preserve order of entries
         Map<String, RepositoryInfo> map=new LinkedHashMap<String,RepositoryInfo>();
-        Yaml yaml=new Yaml();
+        Yaml yaml=SafeYaml.newYaml();
         Iterable<Object> yamlFiles;
         try {
             yamlFiles=yaml.loadAll(yamlStr);

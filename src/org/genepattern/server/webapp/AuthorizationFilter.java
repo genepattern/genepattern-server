@@ -44,9 +44,7 @@ public class AuthorizationFilter implements Filter {
         }
 
         String userId = (String) request.getAttribute("userID");
-        String uri = req.getRequestURI();
-        int idx = uri.lastIndexOf("/");
-        uri = uri.substring(idx + 1);
+        String uri = getRequestedName(req);
 
         // check permission
         boolean allowed = AuthorizationManagerFactory.getAuthorizationManager().isAllowed(uri, userId);
@@ -62,6 +60,25 @@ public class AuthorizationFilter implements Filter {
     }
 
     public void init(FilterConfig filterconfig) throws ServletException {
+    }
+
+    /**
+     * The last path segment of the requested resource, as Tomcat resolved it, e.g. "sql.jsp" or, for
+     * /services/Admin, "Admin". Uses the servlet path and path info, which the container has already
+     * decoded and stripped of ";jsessionid=..." parameters. The raw request URI must not be used here:
+     * "/gp/sq%6C.jsp" or "/gp/sql.jsp;x" would not match the name in actionPermissionMap.xml, yet
+     * Tomcat still runs sql.jsp.
+     */
+    protected static String getRequestedName(final HttpServletRequest req) {
+        String path = req.getServletPath();
+        if (path == null) {
+            path = "";
+        }
+        if (req.getPathInfo() != null) {
+            path += req.getPathInfo();
+        }
+        final int idx = path.lastIndexOf("/");
+        return path.substring(idx + 1);
     }
 
     public void redirectToNotPermittedPage(HttpServletRequest request, HttpServletResponse response) throws IOException {

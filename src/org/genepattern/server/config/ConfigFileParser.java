@@ -13,6 +13,7 @@ import java.util.Map.Entry;
 
 import org.apache.log4j.Logger;
 import org.genepattern.server.auth.IGroupMembershipPlugin;
+import org.genepattern.server.util.SafeYaml;
 import org.yaml.snakeyaml.Yaml;
 
 /**
@@ -75,7 +76,7 @@ public class ConfigFileParser {
         Reader reader = null;
         try {
             reader = new FileReader(configurationFile);
-            Yaml yaml = new Yaml();
+            Yaml yaml = SafeYaml.newYaml();
             Object obj = yaml.load(reader);
             if (obj != null) {
                 JobConfigObj configObj = new JobConfigObj(obj);
